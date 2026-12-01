@@ -14,7 +14,7 @@ export function wheelGeometry(distance,pitch){
   // Compress only the peripheral stack, where overlap is intentional.
   const y=Math.sign(distance)*pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
   return {y,
-    scale:.47+.53*Math.exp(-a*a*.60),
+    scale:.47+.53*Math.exp(-a*a*1.8),
     opacity:Math.exp(-a*a*.26),
     depth:Math.round(1000-a*100)};
 }
@@ -29,7 +29,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const [selected,setSelected]=useState(initialIndex);
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
-  const pitch=useRef(118);
+  const pitch=useRef(118),viewportHeight=useRef(0),artSize=useRef(0);
   const key=items.map(t=>t.uri).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
@@ -53,8 +53,8 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.style.transform='translate3d(0,'+g.y+'px,0) scale('+g.scale+')';
       // Fade complete covers as they leave the viewport, instead of applying
       // a mask that erases the edges of a cover entering focus.
-      const height=root.current?.clientHeight||0;
-      const edge=Math.max(0,Math.min(1,(height/2+pitch.current*.12-Math.abs(g.y))/(pitch.current*.46)));
+      const height=viewportHeight.current;
+      const edge=Math.max(0,Math.min(1,(height/2+artSize.current*g.scale/2-Math.abs(g.y))/Math.max(1,artSize.current*.25)));
       node.style.opacity=String(g.opacity*edge);
       node.style.zIndex=String(g.depth);
       node.style.pointerEvents=visible?'auto':'none';
@@ -107,8 +107,9 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
       const size=Math.max(1,Math.min(el.clientWidth*.67,el.clientWidth<700?270:360,el.clientHeight*.59));
+      viewportHeight.current=el.clientHeight;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
-      pitch.current=size*1.04;
+      pitch.current=size*.86;
       paint(position.current);
     };
     measure();const observer=new ResizeObserver(measure);observer.observe(el);
