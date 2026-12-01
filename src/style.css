@@ -361,3 +361,15 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .hub-cover{width:100%;max-height:none;flex:none}
 @media(min-width:681px){.home-mode .hub-artwork{width:min(clamp(150px,22vw,300px),max(44px,calc(100cqh - 60px)))}.home-mode .hub-cover{width:100%;max-height:none}}
 @media(max-width:680px){.home-mode .hub-artwork{width:min(56vw,235px,max(44px,calc(100cqh - 46px)))}}
+
+/* Shared focus stack in every full-screen home collection. No side-by-side rail. */
+.home-mode .home-wheel{flex:1 1 0;min-height:0;max-width:none;justify-content:center;align-items:center}
+.home-mode .home-wheel .media-wheel{flex:1 1 0;min-height:0;height:auto;width:min(100%,560px);margin:0;max-height:none;isolation:isolate;mask-image:none;-webkit-mask-image:none;overflow:hidden;touch-action:none;overscroll-behavior:contain}
+.home-mode .home-wheel .wheel-item{width:var(--wheel-art-size,160px);height:var(--wheel-art-size,160px);margin-left:calc(-.5 * var(--wheel-art-size,160px));margin-top:calc(-.5 * var(--wheel-art-size,160px));padding:0;display:block;gap:0;transform-origin:center;touch-action:none}
+.home-mode .home-wheel .wheel-art{width:100%;height:100%;background:#171a20;box-shadow:0 14px 35px #0005;overflow:hidden}
+.home-mode .home-wheel .wheel-art img{display:block;object-fit:contain;backface-visibility:hidden;pointer-events:none}
+.home-mode .home-wheel .wheel-art-round{border-radius:50%}
+.home-mode .home-wheel .wheel-focus-text{flex:none;padding:3px 10px 0;gap:3px}
+.home-mode .home-wheel .wheel-focus-text strong{font-size:clamp(15px,2vw,21px);font-weight:400}
+.home-mode .home-wheel .wheel-focus-text small{font-size:clamp(11px,1.3vw,13px)}
+.media-wheel:focus-visible .wheel-item[data-centered=true] .wheel-art{outline:1px solid #ffffffa0;outline-offset:3px}
