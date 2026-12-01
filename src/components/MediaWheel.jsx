@@ -1,5 +1,5 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
-import {Music2,Play,Pause} from 'lucide-react';
+import {Music2} from 'lucide-react';
 import {metroEase} from '../motion.js';
 
 // Adapted from Minimal PDF PickerWheel.java: fractional position, distance-
@@ -28,7 +28,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   data.current=items;focus.current=onFocus;activate.current=onActivate;
   const pitch=useRef(118);
   const key=items.map(t=>t.uri).join('|');
-  const copies=n=>n<=1?1:Math.max(3,Math.ceil(9/n));
+  const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
   const indexAt=p=>wrap(Math.round(p),data.current.length);
   const slotAt=p=>wrap(Math.round(p),period(data.current.length));
@@ -156,7 +156,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     stop();nodes.current.length=period(items.length);
     // Keep the existing focus when paging in more tracks; new collections
     // remount this component using a distinct key in the app.
-    commit(Math.round(position.current));
+    commit(Math.min(selectedRef.current,Math.max(0,items.length-1)));
   },[key]);
   function down(e){
     if(e.pointerType==='touch'||e.button!==0)return;
