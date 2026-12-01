@@ -29,15 +29,33 @@ export function momentumStep(velocity,dt){
   return {travel:velocity*(1-decay)/FRICTION,velocity:velocity*decay};
 }
 
-// Every visible label has a world position. The active label is anchored to
-// the left edge; the previous label shrinks AND travels off that edge.
-// Identical copies permit a seamless, invisible rebase after each transition.
+// Reserve just enough space after a selected title for the next title's
+// expansion. Otherwise a short title followed by a long one (all -> music)
+// can push the rest of the strip backwards. Solve the cyclic spacing
+// constraints, keeping actual text size and the normal small-title gaps.
+export function activeFootprints(widths,scale,gap){
+  const slots=widths.slice(),n=slots.length;
+  const minimumTravel=Math.max(1,gap);
+  for(let pass=0;pass<n;pass++){
+    let changed=false;
+    for(let i=n-1;i>=0;i--){
+      const j=(i+1)%n;
+      const needed=slots[j]-widths[j]*scale-gap+minimumTravel;
+      if(needed>slots[i]+1e-7){slots[i]=needed;changed=true}
+    }
+    if(!changed)break;
+  }
+  return slots;
+}
+// Every label moves in the same direction between adjacent pivots.
+// Width reservations remain part of the settled geometry, so completing
+// an animation or rebasing the infinite strip cannot introduce a jump.
 export function panoramaLayout(active,widths,scale,gap,pad,copies=COPIES){
-  const n=widths.length,count=n*copies;
+  const n=widths.length,count=n*copies,slots=activeFootprints(widths,scale,gap);
   const items=Array.from({length:count},(_,i)=>({
     x:0,scale:i===active?1:scale,emphasis:i===active?1:0
   }));
-  const width=i=>widths[mod(i,n)]*items[i].scale;
+  const width=i=>i===active?slots[mod(i,n)]:widths[mod(i,n)]*scale;
   items[active].x=pad;
   for(let i=active+1;i<count;i++)items[i].x=items[i-1].x+width(i-1)+gap;
   for(let i=active-1;i>=0;i--)items[i].x=items[i+1].x-width(i)-gap;
