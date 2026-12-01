@@ -404,3 +404,9 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
    the artwork inside, so Chrome cannot intersect neighboring 3D planes. */
 .wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{backface-visibility:visible;will-change:auto;transform-style:flat}
 .wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{transform:var(--cover-plane,none);transform-origin:center center;transform-style:flat;backface-visibility:hidden;will-change:transform}
+
+/* A single true 3D camera for all covers. Do not flatten the scene with
+   isolation, clipping, filters or a separate perspective on each cover. */
+.wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{perspective:var(--wheel-perspective,350px);perspective-origin:50% 50%;transform-style:preserve-3d;isolation:auto;overflow:visible;mask-image:none;-webkit-mask-image:none}
+.wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{z-index:auto;transform-style:flat;backface-visibility:hidden;will-change:transform}
+.wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{transform:none;will-change:auto;backface-visibility:visible}
