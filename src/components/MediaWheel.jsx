@@ -10,9 +10,12 @@ export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
 export function wheelGeometry(distance,pitch){
   const a=Math.abs(distance);
-  return {y:distance*pitch,
+  // Give the two covers crossing the focal point their own clearance.
+  // Compress only the peripheral stack, where overlap is intentional.
+  const y=Math.sign(distance)*pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
+  return {y,
     scale:.47+.53*Math.exp(-a*a*.60),
-    opacity:Math.exp(-a*a*.21),
+    opacity:Math.exp(-a*a*.26),
     depth:Math.round(1000-a*100)};
 }
 export function wheelVelocity(samples,now){
@@ -42,13 +45,17 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     nodes.current.slice(0,total).forEach((node,i)=>{
       if(!node)return;
       const distance=circularDistance(i,p,total),g=wheelGeometry(distance,pitch.current);
-      const visible=Math.abs(distance)<3.8;
+      const visible=Math.abs(distance)<4.2;
       node.setAttribute('aria-hidden',i===center?'false':'true');
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
       node.style.visibility=visible?'visible':'hidden';
       node.style.transform='translate3d(0,'+g.y+'px,0) scale('+g.scale+')';
-      node.style.opacity=String(g.opacity);
+      // Fade complete covers as they leave the viewport, instead of applying
+      // a mask that erases the edges of a cover entering focus.
+      const height=root.current?.clientHeight||0;
+      const edge=Math.max(0,Math.min(1,(height/2+pitch.current*.12-Math.abs(g.y))/(pitch.current*.46)));
+      node.style.opacity=String(g.opacity*edge);
       node.style.zIndex=String(g.depth);
       node.style.pointerEvents=visible?'auto':'none';
     });
@@ -99,9 +106,9 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(74,Math.min(el.clientWidth*.67,el.clientWidth<700?270:360,el.clientHeight*.65));
+      const size=Math.max(1,Math.min(el.clientWidth*.67,el.clientWidth<700?270:360,el.clientHeight*.59));
       el.style.setProperty('--wheel-art-size',size+'px');
-      pitch.current=Math.max(45,size*.58);
+      pitch.current=size*1.04;
       paint(position.current);
     };
     measure();const observer=new ResizeObserver(measure);observer.observe(el);
