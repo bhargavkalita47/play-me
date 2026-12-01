@@ -11,8 +11,8 @@ export function circularDistance(index,position,period){return wrap(index-positi
 export function wheelGeometry(distance,pitch){
   const a=Math.abs(distance);
   // Compress the entire stack so adjacent covers sit behind the focal cover.
-  const y=Math.sign(distance)*pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
-  return {y,
+  const x=Math.sign(distance)*pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
+  return {x,
     scale:.52+.48*Math.exp(-a*a*.85),
     opacity:Math.exp(-a*a*.28),
     depth:Math.round(1000-a*100)};
@@ -21,7 +21,7 @@ export function wheelVelocity(samples,now){
   const points=samples.filter(s=>now-s.t<=115);
   if(points.length<2||now-points.at(-1).t>75)return 0;
   const first=points[0],last=points.at(-1),dt=last.t-first.t;
-  return dt<12?0:clamp((first.y-last.y)/dt,-3.8,3.8);
+  return dt<12?0:clamp((first.x-last.x)/dt,-3.8,3.8);
 }
 export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,onActivate,activeUri,playing=false,ranked=false,renderActions,embedded=false,round=false}){
   const wheelId=useId();
@@ -29,7 +29,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const [selected,setSelected]=useState(initialIndex);
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
-  const pitch=useRef(118),viewportHeight=useRef(0),artSize=useRef(0);
+  const pitch=useRef(118),viewportWidth=useRef(0),artSize=useRef(0);
   const key=items.map(t=>t.uri).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
@@ -50,11 +50,11 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
       node.style.visibility=visible?'visible':'hidden';
-      node.style.transform='translate3d(0,'+g.y+'px,0) scale('+g.scale+')';
+      node.style.transform='translate3d('+g.x+'px,0,0) scale('+g.scale+')';
       // Fade complete covers as they leave the viewport, instead of applying
       // a mask that erases the edges of a cover entering focus.
-      const height=viewportHeight.current;
-      const edge=Math.max(0,Math.min(1,(height/2+artSize.current*g.scale/2-Math.abs(g.y))/Math.max(1,artSize.current*.25)));
+      const width=viewportWidth.current;
+      const edge=Math.max(0,Math.min(1,(width/2+artSize.current*g.scale/2-Math.abs(g.x))/Math.max(1,artSize.current*.25)));
       node.style.opacity=String(g.opacity*edge);
       node.style.zIndex=String(g.depth);
       node.style.pointerEvents=visible?'auto':'none';
@@ -106,59 +106,28 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.82,el.clientWidth<700?320:390,el.clientHeight*.61));
-      viewportHeight.current=el.clientHeight;artSize.current=size;
+      const size=Math.max(1,Math.min(el.clientWidth*.67,el.clientWidth<700?320:420,el.clientHeight*.9));
+      viewportWidth.current=el.clientWidth;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
-      pitch.current=Math.max(1,size*.44);
+      pitch.current=Math.max(1,size*.52);
       paint(position.current);
     };
     measure();const observer=new ResizeObserver(measure);observer.observe(el);
     const scroll=e=>{
       if(e.ctrlKey)return;
+      // In the home hub, vertical scroll belongs to full-screen sections.
+      // Trackpad horizontal scroll and Shift+wheel browse the covers.
+      const horizontal=Math.abs(e.deltaX)>Math.abs(e.deltaY);
+      if(embedded&&!horizontal&&!e.shiftKey)return;
+      const raw=horizontal?e.deltaX:e.deltaY;
+      if(!raw)return;
       e.preventDefault();stop();
-      const delta=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?el.clientHeight:1);
+      const delta=raw*(e.deltaMode===1?18:e.deltaMode===2?el.clientWidth:1);
       paint(position.current+delta/pitch.current);
       timer.current=setTimeout(()=>settle(position.current),130);
     };
-    // Native non-passive touch listeners prevent Chrome/Android from taking
-    // the gesture for page scrolling. Handle touch separately from mouse
-    // pointers, including taps, so synthetic clicks never double-activate.
-    function findTouch(event,id){return Array.from(event.changedTouches).find(t=>t.identifier===id)}
-    const touchStart=e=>{
-      if(e.touches.length!==1||!data.current.length)return;
-      e.preventDefault();stop();
-      const t=e.changedTouches[0],option=e.target.closest?.('[data-wheel-index]');
-      gesture.current={id:t.identifier,type:'touch',start:t.clientY,last:t.clientY,x:t.clientX,moved:false,index:option?Number(option.dataset.wheelIndex):null,samples:[{y:t.clientY,t:performance.now()}]};
-    };
-    const touchMove=e=>{
-      const g=gesture.current;if(g?.type!=='touch')return;
-      const t=findTouch(e,g.id);if(!t)return;
-      e.preventDefault();
-      const now=performance.now();
-      if(Math.abs(t.clientY-g.start)>4)g.moved=true;
-      if(g.moved)paint(position.current+(g.last-t.clientY)/pitch.current);
-      g.last=t.clientY;g.samples.push({y:t.clientY,t:now});g.samples=g.samples.filter(s=>now-s.t<=115);
-    };
-    const touchFinish=(e,cancel=false)=>{
-      const g=gesture.current;if(g?.type!=='touch')return;
-      const t=findTouch(e,g.id);if(!t&&!cancel)return;
-      e.preventDefault();gesture.current=null;suppress.current=Date.now()+500;
-      if(cancel){settle(position.current);return}
-      if(g.moved){
-        const now=performance.now();
-        if(t.clientY!==g.last){paint(position.current+(g.last-t.clientY)/pitch.current);g.samples.push({y:t.clientY,t:now})}
-        coast(wheelVelocity(g.samples,now));
-      }else if(g.index!==null){
-        const to=destination(g.index),centered=Math.abs(position.current-to)<.025;settle(to,centered);
-      }else settle(position.current);
-    };
-    const touchEnd=e=>touchFinish(e),touchCancel=e=>touchFinish(e,true);
     el.addEventListener('wheel',scroll,{passive:false});
-    el.addEventListener('touchstart',touchStart,{passive:false});
-    el.addEventListener('touchmove',touchMove,{passive:false});
-    el.addEventListener('touchend',touchEnd,{passive:false});
-    el.addEventListener('touchcancel',touchCancel,{passive:false});
-    return()=>{stop();observer.disconnect();el.removeEventListener('wheel',scroll);el.removeEventListener('touchstart',touchStart);el.removeEventListener('touchmove',touchMove);el.removeEventListener('touchend',touchEnd);el.removeEventListener('touchcancel',touchCancel)};
+    return()=>{stop();observer.disconnect();el.removeEventListener('wheel',scroll)};
   },[]);
   useLayoutEffect(()=>{
     stop();nodes.current.length=period(items.length);
@@ -167,20 +136,20 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     commit(Math.min(selectedRef.current,Math.max(0,items.length-1)));
   },[key]);
   function down(e){
-    if(e.pointerType==='touch'||e.button!==0)return;
+    if(e.button!==0||!e.isPrimary)return;
     if(!data.current.length)return;
     stop();
-    gesture.current={id:e.pointerId,type:'pointer',start:e.clientY,last:e.clientY,x:e.clientX,moved:false,samples:[{y:e.clientY,t:performance.now()}]};
+    gesture.current={id:e.pointerId,type:'pointer',start:e.clientX,last:e.clientX,y:e.clientY,moved:false,samples:[{x:e.clientX,t:performance.now()}]};
   }
   function move(e){
     const g=gesture.current;if(!g||g.type!=='pointer'||g.id!==e.pointerId)return;
-    if(!g.moved&&Math.abs(e.clientY-g.start)>6&&Math.abs(e.clientY-g.start)>Math.abs(e.clientX-g.x)){
+    if(!g.moved&&Math.abs(e.clientX-g.start)>6&&Math.abs(e.clientX-g.start)>Math.abs(e.clientY-g.y)){
       g.moved=true;try{root.current.setPointerCapture(e.pointerId)}catch{}
     }
     if(!g.moved)return;
     const now=performance.now();
-    paint(position.current+(g.last-e.clientY)/pitch.current);
-    g.last=e.clientY;g.samples.push({y:e.clientY,t:now});g.samples=g.samples.filter(s=>now-s.t<=115);
+    paint(position.current+(g.last-e.clientX)/pitch.current);
+    g.last=e.clientX;g.samples.push({x:e.clientX,t:now});g.samples=g.samples.filter(s=>now-s.t<=115);
   }
   function end(e,cancel=false){
     const g=gesture.current;if(!g||g.type!=='pointer'||g.id!==e.pointerId)return;
@@ -188,15 +157,15 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     if(!g.moved){if(cancel)settle(position.current);return}
     suppress.current=Date.now()+400;
     const now=performance.now();
-    if(!cancel&&e.clientY!==g.last){paint(position.current+(g.last-e.clientY)/pitch.current);g.samples.push({y:e.clientY,t:now})}
+    if(!cancel&&e.clientX!==g.last){paint(position.current+(g.last-e.clientX)/pitch.current);g.samples.push({x:e.clientX,t:now})}
     if(cancel)settle(position.current);else coast(wheelVelocity(g.samples,now));
   }
   const current=items[wrap(selected,items.length)];
   if(!items.length)return <p className="empty wheel-empty">Nothing to display yet.</p>;
   return <div className={"wheel-scene"+(embedded?" home-wheel":"")}>
-    <div className="media-wheel" ref={root} role="listbox" aria-label={label} aria-activedescendant={wheelId+'-item-'+slotAt(position.current)} tabIndex={0}
+    <div className="media-wheel" ref={root} role="listbox" aria-orientation="horizontal" aria-label={label} aria-activedescendant={wheelId+'-item-'+slotAt(position.current)} tabIndex={0}
       onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}
-      onKeyDown={e=>{const step={ArrowUp:-1,ArrowDown:1,PageUp:-4,PageDown:4}[e.key];if(step){e.preventDefault();settle(Math.round(position.current)+step)}else if(e.key==='Home'||e.key==='End'){e.preventDefault();settle(position.current+circularDistance(e.key==='Home'?0:items.length-1,position.current,items.length))}else if(e.key==='Enter'||e.key===' '){e.preventDefault();settle(Math.round(position.current),true)}}}>
+      onKeyDown={e=>{const step={ArrowLeft:-1,ArrowRight:1,PageUp:-4,PageDown:4}[e.key];if(step){e.preventDefault();settle(Math.round(position.current)+step)}else if(e.key==='Home'||e.key==='End'){e.preventDefault();settle(position.current+circularDistance(e.key==='Home'?0:items.length-1,position.current,items.length))}else if(e.key==='Enter'||e.key===' '){e.preventDefault();settle(Math.round(position.current),true)}}}>
       {Array.from({length:period(items.length)},(_,i)=>{
         const t=items[i%items.length];
         return <div id={wheelId+'-item-'+i} key={t.uri+'-'+i} role="option" aria-label={t.name+(t.artist?', '+t.artist:'')} data-wheel-index={i} aria-selected={false} ref={el=>{nodes.current[i]=el}} className="wheel-item" onClick={()=>{if(Date.now()<=suppress.current)return;const to=destination(i),centered=Math.abs(position.current-to)<.025;settle(to,centered)}}>
