@@ -1,6 +1,6 @@
 import React,{useId,useLayoutEffect,useRef,useState} from 'react';
 import {Music2} from 'lucide-react';
-import {metroEase} from '../motion.js';
+// Coverflow uses its own gentler curve; the panorama retains Metro easing.
 
 // Adapted from Minimal PDF PickerWheel.java: fractional position, distance-
 // based fading, release velocity and a settled selection. Browsing never
@@ -10,22 +10,22 @@ export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.52){
   const a=Math.abs(distance);
-  const scale=.52+.48*Math.exp(-a*a*1.05);
-  // Open the two covers slightly as they exchange focus, then tuck the
-  // outgoing one behind the next. The center always faces the viewer.
-  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64+.32*Math.sin(Math.PI*Math.min(a,1)));
-  const turn=-Math.sign(distance)*24*Math.tanh(a*1.8);
-  const perspective=Math.max(1,size*4);
+  // At the stacking-order crossover both covers briefly turn and pull
+  // apart. Their projected edges must not intersect at the instant z-order
+  // changes. Outside that handoff they intentionally overlap.
+  const handoff=Math.exp(-Math.pow((a-.5)/.20,4));
+  const scale=.52+.48*Math.exp(-a*a*1.05)-.20*handoff;
+  const turn=-Math.sign(distance)*18*Math.tanh(a*2);
+  const perspective=Math.max(1,size*5);
   const radians=Math.abs(turn)*Math.PI/180;
   const half=size*scale/2;
   const projectedHalf=half*Math.cos(radians)/(1-half*Math.sin(radians)/perspective);
-  const limit=Math.max(0,width/2-projectedHalf-3);
+  const limit=Math.max(0,width/2-projectedHalf-4);
+  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64)+handoff*(projectedHalf+5-pitch*.5);
   const x=Math.sign(distance)*Math.min(travel,limit);
-  // Neighbouring cards must be opaque: fading the entire card makes the
-  // next artwork bleed through the one in front during the handoff.
   const opacity=clamp((4-a)/1.2,0,1);
-  const shade=.52*(1-Math.exp(-a*.7));
-  return {x,scale,turn,perspective,opacity,shade,
+  const shade=.42*(1-Math.exp(-a*.7));
+  return {x,scale,turn,perspective,opacity,shade,projectedHalf,
     depth:Math.round(10000-a*1000)};
 }
 export function wheelVelocity(samples,now){
@@ -41,6 +41,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
   const pitch=useRef(118),viewportWidth=useRef(0),artSize=useRef(0);
+  const dragPitch=()=>pitch.current*1.55;
   const key=items.map(t=>t.uri).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
@@ -63,7 +64,8 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.style.visibility=visible?'visible':'hidden';
       // Per-cover perspective deliberately avoids preserve-3d on the parent:
       // each artwork is painted as an independent opaque stacking layer.
-      node.style.transform='translateX('+g.x+'px) perspective('+g.perspective+'px) rotateY('+g.turn+'deg) scale('+g.scale+')';
+      node.style.transform='translateX('+g.x+'px)';
+      node.style.setProperty('--cover-plane','perspective('+g.perspective+'px) rotateY('+g.turn+'deg) scale('+g.scale+')');
       node.style.setProperty('--cover-shade',String(g.shade));
       node.style.opacity=String(g.opacity);
       node.style.zIndex=String(i===center?20000:g.depth);
@@ -78,37 +80,33 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     // Normalize by the clone period only, preserving visible geometry.
     paint(wrap(i,period(data.current.length)));focus.current?.(data.current[indexAt(i)]||null);
   }
-  function settle(index,thenActivate=false){
+  function settle(index,thenActivate=false,velocity=0){
     stop();
     const to=data.current.length===1?0:Math.round(index),from=position.current;
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<.001){
       commit(to);if(thenActivate&&data.current[indexAt(to)])activate.current?.(data.current[indexAt(to)]);return;
     }
-    const duration=Math.min(460,230+Math.abs(to-from)*50);
+    const duration=Math.min(1100,650+Math.abs(to-from)*110);
+    const slope=clamp((velocity*duration)/(dragPitch()*(to-from)),0,1.6);
     let start;
     function tick(now){
       if(start===undefined)start=now;
       const t=Math.min(1,(now-start)/duration);
-      paint(from+(to-from)*metroEase(t));
+      // Cubic Hermite: continuous entry velocity, zero velocity at rest.
+      const eased=t*t*(3-2*t)+slope*t*(1-t)*(1-t);
+      paint(from+(to-from)*eased);
       if(t<1)frame.current=requestAnimationFrame(tick);
       else{frame.current=0;commit(to);if(thenActivate&&data.current[indexAt(to)])activate.current?.(data.current[indexAt(to)])}
     }
     frame.current=requestAnimationFrame(tick);
   }
   function coast(v){
-    if(data.current.length<=1||Math.abs(v)<.13||window.matchMedia('(prefers-reduced-motion: reduce)').matches){settle(position.current);return}
-    stop();
-    let last=performance.now(),start=last;
-    function tick(now){
-      const dt=Math.max(0,Math.min(64,now-last));last=now;
-      const decay=Math.exp(-dt*.0042);
-      const travel=v*(1-decay)/.0042;
-      const next=position.current+travel/pitch.current;
-      v*=decay;paint(next);
-      if(Math.abs(v)>.055&&now-start<2200)frame.current=requestAnimationFrame(tick);
-      else settle(position.current);
-    }
-    frame.current=requestAnimationFrame(tick);
+    // One controlled glide rather than a fast exponential fling followed
+    // by a second independent snap animation.
+    const p=position.current;
+    if(data.current.length<=1||window.matchMedia('(prefers-reduced-motion: reduce)').matches){settle(p);return}
+    const projected=clamp(v*155/dragPitch(),-1.25,1.25);
+    settle(p+projected,false,v);
   }
   useLayoutEffect(()=>{
     if(!root.current)return;
@@ -133,7 +131,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       if(!raw)return;
       e.preventDefault();stop();
       const delta=raw*(e.deltaMode===1?18:e.deltaMode===2?el.clientWidth:1);
-      paint(position.current+delta/pitch.current);
+      paint(position.current+delta/dragPitch());
       timer.current=setTimeout(()=>settle(position.current),130);
     };
     // Native touch events keep Android swipes independent of React pointer
@@ -158,7 +156,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       if(g.axis!=='x')return;
       if(e.cancelable)e.preventDefault();
       const now=performance.now();
-      paint(g.origin-dx/pitch.current);
+      paint(g.origin-dx/dragPitch());
       g.last=t.clientX;g.samples.push({x:t.clientX,t:now});
       g.samples=g.samples.filter(s=>now-s.t<=115);
     };
@@ -171,14 +169,14 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       suppress.current=Date.now()+500;
       if(g.axis==='x'){
         const now=performance.now(),dx=t.clientX-g.start;
-        paint(g.origin-dx/pitch.current);
+        paint(g.origin-dx/dragPitch());
         if(t.clientX!==g.last)g.samples.push({x:t.clientX,t:now});
         const v=wheelVelocity(g.samples,now);
         // A deliberate short flick must advance at least one cover even
         // when its displacement is less than half the cover pitch.
         const initial=Math.round(g.origin);
-        if(Math.abs(dx)>=18&&Math.round(position.current)===initial&&Math.abs(v)<.13){
-          settle(initial-Math.sign(dx));
+        if(Math.abs(dx)>=18&&Math.round(position.current+clamp(v*155/dragPitch(),-1.25,1.25))===initial){
+          settle(initial-Math.sign(dx),false,v);
         }else coast(v);
       }else if(g.index!==null){
         const to=destination(g.index);
@@ -215,7 +213,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     }
     if(!g.moved)return;
     const now=performance.now();
-    paint(position.current+(g.last-e.clientX)/pitch.current);
+    paint(position.current+(g.last-e.clientX)/dragPitch());
     g.last=e.clientX;g.samples.push({x:e.clientX,t:now});g.samples=g.samples.filter(s=>now-s.t<=115);
   }
   function end(e,cancel=false){
@@ -224,7 +222,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     if(!g.moved){if(cancel)settle(position.current);return}
     suppress.current=Date.now()+400;
     const now=performance.now();
-    if(!cancel&&e.clientX!==g.last){paint(position.current+(g.last-e.clientX)/pitch.current);g.samples.push({x:e.clientX,t:now})}
+    if(!cancel&&e.clientX!==g.last){paint(position.current+(g.last-e.clientX)/dragPitch());g.samples.push({x:e.clientX,t:now})}
     if(cancel)settle(position.current);else coast(wheelVelocity(g.samples,now));
   }
   const current=items[wrap(selected,items.length)];
