@@ -30,7 +30,8 @@ export function logout(){
 async function exchange(params){
   const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CLIENT_ID,...params})});
   if(!res.ok)throw new Error('Spotify authorization failed ('+res.status+'). Sign in again.');
-  const data=await res.json();
+  const data=await res.json().catch(()=>null);
+  if(!data?.access_token||!Number.isFinite(data.expires_in))throw new Error('Spotify returned an invalid authorization response. Sign in again.');
   return {...data,expires_at:Date.now()+data.expires_in*1000};
 }
 async function access(){
@@ -51,8 +52,14 @@ async function web(path,method='GET',body){
   if(r.status===401&&tokens){tokens.expires_at=0;r=await fetch('https://api.spotify.com/v1'+path,{method,headers:{Authorization:'Bearer '+await access(),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})}
   if(r.status===429)throw new Error('Spotify rate limit reached. Retry after '+(r.headers.get('Retry-After')||'a few')+' seconds.');
   if(!r.ok){let e=await r.json().catch(()=>null);throw new Error(e?.error?.message||'Spotify request failed ('+r.status+')')}
-  if(r.status===204)return {};
-  const content=await r.text();return content?JSON.parse(content):{};
+  // Playback and library mutations only require a successful HTTP status.
+  // Spotify may return an empty body or an opaque acknowledgement.
+  if(r.status===204||method!=='GET')return {};
+  const content=await r.text();
+  if(!content.trim())throw new Error('Spotify returned an empty data response. Try again.');
+  try{return JSON.parse(content)}catch{
+    throw new Error('Spotify returned an unexpected data response ('+r.status+'). Try again.');
+  }
 }
 function normalize(t){
   if(!t?.uri||!t.uri.startsWith('spotify:track:'))return null;
