@@ -13,10 +13,10 @@ export function circularDistance(index,position,period){return wrap(index-positi
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
   const a=Math.abs(distance),angle=Math.atan(distance*1.65);
   const front=Math.cos(angle),recession=1-front;
-  const radius=Math.max(0,Math.min(size*1.38,width/2-size*.13));
+  const radius=.82*Math.max(0,Math.min(size*1.38,width/2-size*.13));
   const x=radius*Math.sin(angle);
   const scale=1/(1+1.95*recession);
-  const y=-size*.40*recession;
+  const y=-size*.29*recession;
   const turn=24*Math.sin(angle);
   const fade=clamp((4-a)/.8,0,1);
   const opacity=fade*fade*(3-2*fade);
