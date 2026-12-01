@@ -1,4 +1,4 @@
-import React,{useState,useEffect,useRef} from 'react';
+import React,{useState,useEffect,useRef,useCallback} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Play,Pause,Shuffle,Search,Heart,Plus,ExternalLink,ChevronRight,Music2,ArrowLeft,Ellipsis,LogIn,RefreshCw,ListMusic} from 'lucide-react';
 import './style.css';
@@ -30,6 +30,10 @@ function NowPlaying({track,liked,allowed,saving,onLike,onClose,onQueue,onAdd,pen
 const NAV=[...HOME_SECTIONS,['player','playing'],['queue','queue'],['search','search'],['settings','settings']];
 const homeIds=new Set(HOME_SECTIONS.map(([id])=>id));
 const librarySections=new Set(['top','playlists','albums','artists','liked','recent']);
+function useEvent(fn){
+ const ref=useRef(fn);ref.current=fn;
+ return useCallback((...args)=>ref.current(...args),[]);
+}
 function App(){
 const [state,setState]=useState(initial),[error,setError]=useState(''),[q,setQ]=useState(''),[results,setResults]=useState([]),[loading,setLoading]=useState(false),[page,setPage]=useState('all'),[art,setArt]=useState(null),[saved,setSaved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem('play-me-library')||'[]')}catch{return []}}),[pos,setPos]=useState(0),[dragging,setDragging]=useState(false),[busy,setBusy]=useState(false);
 const searchRef=useRef(0),libRef=useRef(0),commandLock=useRef(false),likeLocks=useRef(new Set());
@@ -141,14 +145,15 @@ function itemActions(t){
  if(groups)return <><button className="wheel-control" onClick={()=>activateItem(t)} aria-label={section==='artists'?'Browse artist':'Open collection'} title="Open"><ChevronRight size={22}/></button>{section!=='artists'&&<button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('context',{uri:t.uri})} aria-label="Play collection" title="Play collection"><Play size={20}/></button>}{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={18}/></a>}</>;
  return <><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>activateItem(t)} aria-label={t.uri===track?.uri&&state.playing?'Pause':'Play'}>{t.uri===track?.uri&&state.playing?<Pause size={20} fill="currentColor"/>:<Play size={20} fill="currentColor"/>}</button><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('queue',t.uri)} aria-label="Add to queue"><Plus size={21}/></button><button className="wheel-control" disabled={!allowed||saving[t.uri]} onClick={()=>save(t)} aria-label={likes[t.uri]?'Remove from liked songs':'Like song'}><Heart size={20} fill={likes[t.uri]?'currentColor':'none'}/></button>{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={17}/></a>}</>;
 }
+const navNavigate=useEvent(navigate),navDirection=useEvent(homeNavDirection),homeJump=useEvent(jumpHome),homeOpen=useEvent(openLibrary),homeActivate=useEvent(activateHome),homeConnect=useEvent(()=>login().catch(e=>setError(e.message))),homeRetry=useEvent(k=>fetchHome(k,true)),homeExplore=useEvent(explore);
 const wheel=page!=='all'&&wheelItems.length>0?<MediaWheel key={wheelKey} items={wheelItems} ranked={page==='all'||(page==='library'&&section==='top')} activeUri={track?.uri} playing={state.playing} label={page==='all'?'Most played songs':activeNav} onFocus={t=>setFocusArt({key:wheelKey,image:t?.image||null,item:t})} onActivate={openFocused} renderActions={itemActions}/>:null;
 return <div className={"app unified-app "+(page==='all'?"home-mode "+(homeNavExpanded?"home-nav-expanded":"home-nav-compact"):wheel?"wheel-mode":"")}>
-<div className="ambient-world" aria-hidden="true">{ambient&&<img key={ambient} src={ambient} alt=""/>}</div>
+<div className="ambient-world" aria-hidden="true">{ambient&&<img key={ambient} src={ambient} alt="" decoding="async"/>}</div>
 <header className="system-bar minimal-header" inert={playerOpen||undefined}><span className="sr-only" role="status">{state.status}</span>{!auth&&<button className="system-search" aria-label="Connect Spotify" onClick={()=>login().catch(e=>setError(e.message))}><LogIn size={21}/></button>}<button className="system-search" aria-label="Search music" onClick={()=>navigate('search')}><Search size={22} strokeWidth={1.6}/></button></header>
-<div className="browse-panorama" inert={playerOpen||undefined}><LoopingPanorama items={NAV} activeId={playerOpen?"player":activeNav} onNavigate={navigate} compact={page==='all'&&!homeNavExpanded}/></div>
+<div className="browse-panorama" inert={playerOpen||undefined}><LoopingPanorama items={NAV} activeId={playerOpen?"player":activeNav} onNavigate={navNavigate} compact={page==='all'&&!homeNavExpanded}/></div>
 <main inert={playerOpen||undefined} key={page==='all'?'home':wheelKey} className={page==='all'?"unified-content home-content":"section-enter unified-content"}>
 {error&&<div role="alert" className="notice">{error}<button onClick={()=>setError('')}>×</button></div>}
-{page==='all'?<HomeHub data={homeData} loading={homeLoading} errors={homeErrors} allowed={allowed} authenticated={auth} request={homeRequest} onSection={setHomeSection} onArtwork={setHomeArtwork} onScrollDirection={homeNavDirection} onJump={jumpHome} onOpen={openLibrary} onActivate={activateHome} onConnect={()=>login().catch(e=>setError(e.message))} onRetry={k=>fetchHome(k,true)} onExplore={explore}/>:page==='queue'?<>
+{page==='all'?<HomeHub data={homeData} loading={homeLoading} errors={homeErrors} allowed={allowed} authenticated={auth} request={homeRequest} onSection={setHomeSection} onArtwork={setHomeArtwork} onScrollDirection={navDirection} onJump={homeJump} onOpen={homeOpen} onActivate={homeActivate} onConnect={homeConnect} onRetry={homeRetry} onExplore={homeExplore}/>:page==='queue'?<>
  {wheel||<p className="wheel-empty empty">Your queue is empty.</p>}
 </>:page==='search'?<>
  <form onSubmit={search} className="search metro-search"><input aria-label="Search Spotify" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search music" autoComplete="off"/><button type="submit" aria-label="Search"><Search size={23}/></button></form>

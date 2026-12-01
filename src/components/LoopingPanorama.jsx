@@ -1,5 +1,4 @@
 import React,{useLayoutEffect,useRef} from 'react';
-import {metroEase} from '../motion.js';
 
 const COPIES=7;
 const mod=(n,m)=>((n%m)+m)%m;
@@ -8,8 +7,8 @@ const nearest=(from,id,n)=>{
   const forward=mod(id-mod(from,n),n);
   return from+(forward>n/2?forward-n:forward);
 };
-const DURATION=620;
-const FRICTION=0.0026; // exponential decay per millisecond
+const DURATION=340;
+const FRICTION=0.0055; // exponential decay per millisecond
 const STOP_SPEED=0.055;
 const MAX_SPEED=4.5;
 const SAMPLE_WINDOW=110;
@@ -85,12 +84,12 @@ export function advancePosition(position,pixels,stride){
   if(!Number.isFinite(position)||!Number.isFinite(pixels)||!Number.isFinite(stride)||stride<=0)return position;
   return position+pixels/stride;
 }
-export default function LoopingPanorama({items,activeId,onNavigate,compact=false}){
+const LoopingPanorama=React.memo(function LoopingPanorama({items,activeId,onNavigate,compact=false}){
   const n=items.length;
   const root=useRef(null),nodes=useRef([]),probes=useRef([]);
   const metrics=useRef(null),visual=useRef(null),target=useRef(middle(items.findIndex(([id])=>id===activeId),n));
   const position=useRef(target.current);
-  const compactMix=useRef(compact?1:0),morphFrame=useRef(0);
+  const compactMix=useRef(compact?1:0),morphFrame=useRef(0),visible=useRef(new Set()),drawWidth=useRef(0);
   const raf=useRef(0),coasting=useRef(false),pending=useRef(null),drag=useRef(null),suppress=useRef(0),wheel=useRef({at:0,sum:0});
   const activeRef=useRef(activeId),navigateRef=useRef(onNavigate);
   activeRef.current=activeId;navigateRef.current=onNavigate;
@@ -98,15 +97,22 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
   function draw(frame){
     if(!metrics.current)return;
     visual.current=frame;
+    const next=new Set(),widths=metrics.current.widths,viewport=drawWidth.current;
     frame.forEach((v,i)=>{
+      const w=Math.max(1,widths[mod(i,n)]*v.scale);
+      if(v.x+w<-32||v.x>viewport+32)return;
       const el=nodes.current[i];if(!el)return;
-      el.style.transform='translate3d('+v.x+'px,0,0)';
-      el.style.width=Math.max(1,metrics.current.widths[mod(i,n)]*v.scale)+'px';
+      next.add(i);
+      if(!visible.current.has(i))el.style.visibility='visible';
+      el.style.transform='translate3d('+v.x.toFixed(2)+'px,0,0)';
+      const width=w.toFixed(2)+'px';
+      if(el.style.width!==width)el.style.width=width;
       const label=el.firstElementChild;
-      label.style.transform='scale('+v.scale+')';
-      const gray=Math.round((136+119*v.emphasis)*(1-compactMix.current)+(150+80*v.emphasis)*compactMix.current);
-      el.style.color='rgb('+gray+','+gray+','+gray+')';
+      label.style.transform='scale('+v.scale.toFixed(4)+')';
+      label.style.opacity=String((.60+.40*v.emphasis)*(1-compactMix.current)+(.65+.35*v.emphasis)*compactMix.current);
     });
+    visible.current.forEach(i=>{if(!next.has(i)&&nodes.current[i])nodes.current[i].style.visibility='hidden'});
+    visible.current=next;
   }
   function layout(index){
     const m=metrics.current;
@@ -148,6 +154,7 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
   }
   function measure(){
     const el=root.current;if(!el||!probes.current[0])return;
+    drawWidth.current=el.clientWidth;
     const style=getComputedStyle(el),large=parseFloat(getComputedStyle(probes.current[0]).fontSize);
     const small=parseFloat(getComputedStyle(el.querySelector('.loop-small-probe')).fontSize);
     if(!large||!small)return;
@@ -162,6 +169,7 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
       if(old)renderPosition(position.current);
       else snap(target.current,true);
     }
+    if(same)renderPosition(position.current);
     el.dataset.ready='true';
   }
   function animate(index){
@@ -174,7 +182,7 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
     let start;
     function frame(now){
       if(start===undefined)start=now;
-      const t=Math.min(1,(now-start)/DURATION),p=metroEase(t);
+      const t=Math.min(1,(now-start)/DURATION),p=1-Math.pow(1-t,3);
       renderPosition(from+(index-from)*p);
       if(t<1)raf.current=requestAnimationFrame(frame);
       else {raf.current=0;snap(index,true)}
@@ -193,7 +201,7 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
       velocity=step.velocity;
       const m=metrics.current;
       rebaseDrag(advancePosition(position.current,step.travel,m.stride));
-      if(Math.abs(velocity)>STOP_SPEED&&now-started<2600){
+      if(Math.abs(velocity)>STOP_SPEED&&now-started<1000){
         raf.current=requestAnimationFrame(frame);
       }else{
         raf.current=0;coasting.current=false;
@@ -215,8 +223,9 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
   useLayoutEffect(()=>{
     measure();
     let live=true;
-    const observer=new ResizeObserver(()=>{if(live)measure()});
+    const observer=new ResizeObserver(entries=>{if(live&&Math.abs(entries[0].contentRect.width+parseFloat(getComputedStyle(root.current).paddingLeft||0)+parseFloat(getComputedStyle(root.current).paddingRight||0)-drawWidth.current)>1)measure()});
     observer.observe(root.current);
+    const viewportResize=()=>{if(live)measure()};window.addEventListener('resize',viewportResize,{passive:true});
     if(document.fonts?.status==='loading')document.fonts.ready.then(()=>{if(live)measure()});
     const el=root.current;
     const onWheel=e=>{
@@ -230,7 +239,7 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
       if(Math.abs(w.sum)>=28&&now-w.at>180){const direction=Math.sign(w.sum);w.sum=0;w.at=now;request((pending.current??target.current)+direction)}
     };
     el.addEventListener('wheel',onWheel,{passive:false});
-    return()=>{live=false;stop();observer.disconnect();el.removeEventListener('wheel',onWheel)};
+    return()=>{live=false;stop();observer.disconnect();window.removeEventListener('resize',viewportResize);el.removeEventListener('wheel',onWheel)};
   },[]);
   useLayoutEffect(()=>{
     const logical=items.findIndex(([id])=>id===activeId);
@@ -309,4 +318,5 @@ export default function LoopingPanorama({items,activeId,onNavigate,compact=false
         onClick={()=>{if(Date.now()>suppress.current)request(i)}}><span>{label}</span></button>
     })}
   </nav>;
-}
+});
+export default LoopingPanorama;

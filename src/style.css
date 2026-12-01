@@ -508,3 +508,21 @@ button.dock-track{cursor:pointer}
 @media(prefers-reduced-motion:reduce){
  .home-mode .browse-panorama .panorama.panorama-loop,.home-mode .home-panel{transition:none}
 }
+
+/* Performance pass: only on-screen panels animate; keep native snap geometry. */
+.home-mode .home-panel:not(.home-panel-near){transition:none;content-visibility:auto}
+.home-mode .home-panel:not(.home-panel-near) .home-heading,.home-mode .home-panel:not(.home-panel-near) .home-body{will-change:auto}
+.panorama-loop .loop-item{visibility:hidden;will-change:auto;color:#fff}
+.panorama-loop .loop-item>span{will-change:auto}
+.ambient-world img{filter:blur(48px) saturate(1.18);animation:ambient-reveal 320ms ease-out both}
+.ambient-world:after{backdrop-filter:none;-webkit-backdrop-filter:none}
+.unified-app .player-dock:not(.immersive-dock):before{backdrop-filter:none;-webkit-backdrop-filter:none}
+.unified-app .player-dock:not(.immersive-dock){background:linear-gradient(180deg,#10151d82,#080b11e8)}
+.wheel-mode .wheel-item .wheel-art,.wheel-mode .wheel-item[data-centered=true] .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{box-shadow:0 3px 7px #0005,0 15px 32px #0006}
+.wheel-mode .wheel-art img,.home-mode .home-wheel .wheel-art img{filter:none}
+.wheel-mode .wheel-art:before,.home-mode .home-wheel .wheel-art:before{content:"";position:absolute;inset:0;background:#000;opacity:var(--cover-shade,0);pointer-events:none;border-radius:inherit;z-index:1}
+.wheel-mode .wheel-art:after,.home-mode .home-wheel .wheel-art:after{background:linear-gradient(145deg,#ffffff0c,transparent 36%);z-index:2}
+@media(pointer:coarse){
+ .ambient-world img{filter:blur(36px) saturate(1.15);inset:-10%;width:120%;height:120%}
+ .immersive-backdrop{filter:blur(24px) brightness(.65)}
+}

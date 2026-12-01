@@ -41,12 +41,13 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const wheelId=useId();
   const root=useRef(null),nodes=useRef([]),position=useRef(initialIndex),frame=useRef(0),gesture=useRef(null),suppress=useRef(0),timer=useRef(0);
   const [selected,setSelected]=useState(initialIndex);
+  const visibleSlots=useRef(new Set()),centerSlot=useRef(-1);
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
   const pitch=useRef(118),viewportWidth=useRef(0),artSize=useRef(0);
   const dragFrame=useRef(0),dragGoal=useRef(null);
   const dragPitch=()=>Math.max(1,artSize.current*.9);
-  const key=items.map(t=>t.uri).join('|');
+  const key=items.map(t=>t.uri+'@'+(t.image||'')).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
   const indexAt=p=>wrap(Math.round(p),data.current.length);
@@ -80,26 +81,36 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     if(!count)return;
     position.current=count===1?0:value;
     const p=position.current,total=period(count),center=slotAt(p);
-    nodes.current.slice(0,total).forEach((node,i)=>{
-      if(!node)return;
-      const distance=circularDistance(i,p,total),g=wheelGeometry(distance,pitch.current,viewportWidth.current,artSize.current);
-      const visible=g.opacity>0;
-      if(!visible&&node.style.visibility==='hidden')return;
-      node.setAttribute('aria-hidden',i===center?'false':'true');
-      node.dataset.centered=i===center?'true':'false';
-      node.setAttribute('aria-selected',i===center?'true':'false');
-      node.style.visibility=visible?'visible':'hidden';
-      // Project the shared arc and turn each cover tangentially to it.
-      node.style.transform='translate3d('+g.x+'px,'+g.y+'px,0) perspective(1200px) scale('+g.scale+') rotateY('+g.turn+'deg)';
-      node.style.setProperty('--cover-shade',String(g.shade));
-      node.style.setProperty('--cover-recession',String(g.recession));
-      node.style.setProperty('--cover-saturation',String(1-.22*g.recession));
-      node.style.setProperty('--cover-shadow',String(.40-.18*g.recession));
-      node.style.opacity=String(g.opacity);
-      node.style.zIndex=String(g.depth);
-      node.style.pointerEvents=visible?'auto':'none';
-    });
-    root.current?.setAttribute('aria-activedescendant',wheelId+'-item-'+center);
+    const next=new Set();
+    for(let j=Math.floor(p)-3;j<=Math.ceil(p)+3;j++){
+      const i=wrap(j,total);
+      if(next.has(i))continue;
+      const node=nodes.current[i];if(!node)continue;
+      const distance=circularDistance(i,p,total);
+      if(Math.abs(distance)>=4)continue;
+      const g=wheelGeometry(distance,pitch.current,viewportWidth.current,artSize.current);
+      next.add(i);
+      if(!visibleSlots.current.has(i)){
+        node.style.visibility='visible';node.style.pointerEvents='auto';
+        const img=node.querySelector('img[data-cover]');
+        if(img&&img.getAttribute('src')!==img.dataset.cover)img.src=img.dataset.cover;
+      }
+      node.style.transform='translate3d('+g.x.toFixed(2)+'px,'+g.y.toFixed(2)+'px,0) perspective(1200px) scale('+g.scale.toFixed(4)+') rotateY('+g.turn.toFixed(2)+'deg)';
+      node.style.setProperty('--cover-shade',g.shade.toFixed(3));
+      node.style.opacity=g.opacity.toFixed(3);
+      const z=String(g.depth);if(node.style.zIndex!==z)node.style.zIndex=z;
+    }
+    visibleSlots.current.forEach(i=>{if(!next.has(i)&&nodes.current[i]){
+      const node=nodes.current[i];node.style.visibility='hidden';node.style.pointerEvents='none';
+    }});
+    visibleSlots.current=next;
+    if(centerSlot.current!==center){
+      const prev=nodes.current[centerSlot.current],node=nodes.current[center];
+      if(prev){prev.dataset.centered='false';prev.setAttribute('aria-selected','false');prev.setAttribute('aria-hidden','true')}
+      if(node){node.dataset.centered='true';node.setAttribute('aria-selected','true');node.setAttribute('aria-hidden','false')}
+      centerSlot.current=center;
+      root.current?.setAttribute('aria-activedescendant',wheelId+'-item-'+center);
+    }
     const nearest=indexAt(p);
     if(nearest!==selectedRef.current){selectedRef.current=nearest;setSelected(nearest)}
   }
@@ -142,12 +153,17 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.66,el.clientWidth<700?440:580,el.clientHeight*.68));
-      viewportWidth.current=el.clientWidth;artSize.current=size;
+      const width=el.clientWidth,height=el.clientHeight;
+      const size=Math.max(1,Math.min(width*.66,width<700?440:580,height*.68));
+      const lift=Math.max(0,(height-size)/2-22);
+      if(Math.abs(viewportWidth.current-width)<1&&Math.abs(artSize.current-size)<.75){
+        el.parentElement?.style.setProperty('--wheel-caption-lift',lift+'px');return;
+      }
+      viewportWidth.current=width;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
       // Keep the caption visually attached to the cover without changing
       // the measured flex height or creating a ResizeObserver feedback loop.
-      el.parentElement?.style.setProperty('--wheel-caption-lift',Math.max(0,(el.clientHeight-size)/2-22)+'px');
+      el.parentElement?.style.setProperty('--wheel-caption-lift',lift+'px');
       pitch.current=Math.max(1,size*.86);
       paint(position.current);
     };
@@ -228,6 +244,8 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   },[]);
   useLayoutEffect(()=>{
     stop();nodes.current.length=period(items.length);
+    visibleSlots.current.forEach(i=>{const node=nodes.current[i];if(node){node.style.visibility='hidden';node.style.pointerEvents='none';node.dataset.centered='false';node.setAttribute('aria-selected','false');node.setAttribute('aria-hidden','true')}});
+    visibleSlots.current.clear();centerSlot.current=-1;
     // Keep the existing focus when paging in more tracks; new collections
     // remount this component using a distinct key in the app.
     commit(Math.min(selectedRef.current,Math.max(0,items.length-1)));
@@ -265,8 +283,8 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       onKeyDown={e=>{const step={ArrowLeft:-1,ArrowRight:1,PageUp:-4,PageDown:4}[e.key];if(step){e.preventDefault();settle(Math.round(position.current)+step)}else if(e.key==='Home'||e.key==='End'){e.preventDefault();settle(position.current+circularDistance(e.key==='Home'?0:items.length-1,position.current,items.length))}else if(e.key==='Enter'||e.key===' '){e.preventDefault();settle(Math.round(position.current),true)}}}>
       {Array.from({length:period(items.length)},(_,i)=>{
         const t=items[i%items.length];
-        return <div id={wheelId+'-item-'+i} key={t.uri+'-'+i} role="option" aria-label={t.name+(t.artist?', '+t.artist:'')} data-wheel-index={i} aria-selected={false} ref={el=>{nodes.current[i]=el}} className="wheel-item" onClick={()=>{if(Date.now()<=suppress.current)return;const to=destination(i),centered=Math.abs(position.current-to)<.025;settle(to,centered)}}>
-          <div className={"wheel-art"+(round?" wheel-art-round":"")}>{t.image?<img src={t.image} alt="" decoding="async" draggable={false}/>:<Music2 size={44} strokeWidth={1.2}/>}</div>
+        return <div id={wheelId+'-item-'+i} key={t.uri+'-'+i} role="option" aria-label={t.name+(t.artist?', '+t.artist:'')} data-wheel-index={i} aria-hidden={true} aria-selected={false} ref={el=>{nodes.current[i]=el}} className="wheel-item" onClick={()=>{if(Date.now()<=suppress.current)return;const to=destination(i),centered=Math.abs(position.current-to)<.025;settle(to,centered)}}>
+          <div className={"wheel-art"+(round?" wheel-art-round":"")}>{t.image?<img data-cover={t.image} alt="" decoding="async" draggable={false}/>:<Music2 size={44} strokeWidth={1.2}/>}</div>
         </div>
       })}
     </div>
