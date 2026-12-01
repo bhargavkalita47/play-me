@@ -378,3 +378,8 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{touch-action:pan-y;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
 .wheel-mode .wheel-item,.wheel-mode .wheel-item *,.home-mode .home-wheel .wheel-item,.home-mode .home-wheel .wheel-item *{touch-action:pan-y}
 .home-mode .home-wheel .media-wheel{width:min(100%,960px)}
+
+/* A clipped, non-scrollable artwork viewport lets the vertical scroll
+   ancestor own pan-y instead of creating an invisible nested scroller. */
+.wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{overflow:clip;touch-action:pan-y;overscroll-behavior:auto}
+.home-panels{touch-action:pan-y}
