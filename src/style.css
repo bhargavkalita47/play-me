@@ -293,3 +293,9 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 }
 
 .library-more{top:0;bottom:auto;right:0}.library-more summary{display:grid;place-items:center;list-style:none;cursor:pointer;width:34px;height:34px;color:#ffffffbd}.library-more summary::-webkit-details-marker{display:none}.library-menu{display:flex;gap:12px;position:absolute;right:38px;top:0;padding:0 6px;background:#141820ab;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}.now-detail>.wheel-control{margin-top:12px}
+
+/* Fade individual peripheral artworks, not the whole wheel. Keep one shadow
+   for all positions so the layer handoff cannot pop at the focus threshold. */
+.wheel-mode .media-wheel{mask-image:none;-webkit-mask-image:none}
+.wheel-mode .wheel-item .wheel-art,.wheel-mode .wheel-item[data-centered=true] .wheel-art{box-shadow:0 16px 42px #0005}
+.wheel-mode .wheel-art img{display:block;object-fit:contain;backface-visibility:hidden}
