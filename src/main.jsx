@@ -44,16 +44,11 @@ useEffect(()=>{if(!playerOpen)return;const key=e=>{if(e.key==='Escape'){e.preven
 const [homeData,setHomeData]=useState({}),[homeLoading,setHomeLoading]=useState({}),[homeErrors,setHomeErrors]=useState({});
 const [homeSection,setHomeSection]=useState('all'),[homeRequest,setHomeRequest]=useState({id:'all',seq:0}),[homeArtwork,setHomeArtwork]=useState(null);
 const [homeNavExpanded,setHomeNavExpanded]=useState(true);
-const homeNavTimer=useRef(0);
 function homeNavDirection(direction){
- clearTimeout(homeNavTimer.current);
- if(direction==='down'){setHomeNavExpanded(false);return}
- setHomeNavExpanded(true);
- homeNavTimer.current=setTimeout(()=>setHomeNavExpanded(false),2000);
+ setHomeNavExpanded(direction==='up');
 }
 useEffect(()=>{
- if(page==='all')homeNavDirection('up');
- return()=>clearTimeout(homeNavTimer.current);
+ if(page==='all')setHomeNavExpanded(true);
 },[page]);
 const homeGeneration=useRef(0),homeCache=useRef({}),homeInFlight=useRef(new Map());
 const auth=state.authenticated,allowed=state.libraryAccess,topTracks=homeData.top||[];
