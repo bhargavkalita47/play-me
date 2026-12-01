@@ -391,3 +391,11 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{overflow:visible}
 .wheel-mode .wheel-art img,.home-mode .home-wheel .wheel-art img{backface-visibility:visible}
 .wheel-art-round img{border-radius:50%}
+
+/* Coverflow: rotate independent planes, never share an intersecting 3D
+   scene. Shade the surface rather than fading neighboring artwork. */
+.wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{transform-style:flat;perspective:none;isolation:isolate}
+.wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{transform-style:flat;backface-visibility:hidden;will-change:transform}
+.wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{position:relative;isolation:isolate;background:#171a20;overflow:visible}
+.wheel-mode .wheel-art:after,.home-mode .home-wheel .wheel-art:after{content:"";position:absolute;inset:0;background:rgba(0,0,0,var(--cover-shade,0));pointer-events:none;border-radius:inherit}
+.wheel-art-round img{border-radius:50%}
