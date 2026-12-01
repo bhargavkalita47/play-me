@@ -353,3 +353,11 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 }
 @media(max-height:520px){.home-panel{gap:5px;padding-block:4px}.home-heading h1{font-size:28px}.home-heading p{font-size:11px}.home-next{display:none}.hub-artwork{width:clamp(95px,18vh,140px)}.hub-quicklinks{gap:0 10px}.hub-quick{min-height:23px}.home-body{gap:4px}}
 @media(prefers-reduced-motion:reduce){.home-heading,.home-body{transform:none!important;will-change:auto}}
+
+/* Size square covers from the real rail height, including compact screens
+   and browser chrome. Avoid cutting the artwork or its caption. */
+.hub-rail{container-type:size}
+.hub-artwork{width:min(clamp(145px,26vw,285px),max(44px,calc(100cqh - 53px)));max-width:74%}
+.hub-cover{width:100%;max-height:none;flex:none}
+@media(min-width:681px){.home-mode .hub-artwork{width:min(clamp(150px,22vw,300px),max(44px,calc(100cqh - 60px)))}.home-mode .hub-cover{width:100%;max-height:none}}
+@media(max-width:680px){.home-mode .hub-artwork{width:min(56vw,235px,max(44px,calc(100cqh - 46px)))}}
