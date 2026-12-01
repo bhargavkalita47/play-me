@@ -13,7 +13,10 @@ export function circularDistance(index,position,period){return wrap(index-positi
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
   const a=Math.abs(distance),angle=Math.atan(distance*1.65);
   const front=Math.cos(angle),recession=1-front;
-  const radius=.82*Math.max(0,Math.min(size*1.38,width/2-size*.13));
+  // Widen the orbit only as covers occupy more of the viewport, so
+  // adjacent foreground sleeves still clear each other at the handoff.
+  const radiusFactor=.82+.15*clamp((size/width-.55)/.11,0,1);
+  const radius=radiusFactor*Math.max(0,Math.min(size*1.38,width/2-size*.13));
   const scale=1/(1+1.75*recession);
   // Spread the outer silhouettes progressively instead of compressing
   // all rear covers into one edge. Keep the existing close front spacing.
@@ -139,7 +142,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.55,el.clientWidth<700?400:560,el.clientHeight*.9));
+      const size=Math.max(1,Math.min(el.clientWidth*.66,el.clientWidth<700?440:580,el.clientHeight*.68));
       viewportWidth.current=el.clientWidth;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
       // Keep the caption visually attached to the cover without changing
