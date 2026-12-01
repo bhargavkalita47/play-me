@@ -165,7 +165,9 @@ export async function api(path,options){
     if(kind==='playlist'&&/^[A-Za-z0-9]{22}$/.test(id||''))route='/playlists/'+id+'/items';
     if(kind==='album'&&/^[A-Za-z0-9]{22}$/.test(id||''))route='/albums/'+id+'/tracks';
     if(!route)throw new Error('Invalid library section');
-    const d=await web(route+'?limit=20'+(kind==='recent'?'':'&offset='+offset));
+    const range=params.get('time_range');
+    const timeRange=(kind==='top'||kind==='artists')&&['short_term','medium_term','long_term'].includes(range)?'&time_range='+range:'';
+    const d=await web(route+'?limit=20'+(kind==='recent'?'':'&offset='+offset)+timeRange);
     const items=(d.items||[]).map(x=>{
       if(kind==='artists'){if(!x?.uri)return null;return {uri:x.uri,name:x.name,artist:'Artist',image:x.images?.[0]?.url,url:x.external_urls?.spotify||'https://open.spotify.com/artist/'+x.id}}
       if(kind==='playlists'||kind==='albums'){const y=x.album||x;if(!y?.uri)return null;return {uri:y.uri,name:y.name,artist:kind==='playlists'?(y.owner?.display_name||'Playlist'):(y.artists||[]).map(a=>a.name).join(', '),image:y.images?.[0]?.url,url:y.external_urls?.spotify||'https://open.spotify.com/'+(kind==='playlists'?'playlist/':'album/')+y.id}}
