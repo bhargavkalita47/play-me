@@ -126,8 +126,65 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       paint(position.current+delta/pitch.current);
       timer.current=setTimeout(()=>settle(position.current),130);
     };
+    // Native touch events keep Android swipes independent of React pointer
+    // capture. Only consume horizontal gestures; vertical ones remain native.
+    const findTouch=(e,id)=>Array.from(e.changedTouches).find(t=>t.identifier===id);
+    const touchStart=e=>{
+      if(e.touches.length!==1||!data.current.length)return;
+      stop();
+      const t=e.changedTouches[0],option=e.target.closest?.('[data-wheel-index]');
+      gesture.current={type:'touch',id:t.identifier,start:t.clientX,startY:t.clientY,last:t.clientX,
+        axis:null,origin:position.current,index:option?Number(option.dataset.wheelIndex):null,
+        samples:[{x:t.clientX,t:performance.now()}]};
+    };
+    const touchMove=e=>{
+      const g=gesture.current;if(g?.type!=='touch')return;
+      const t=findTouch(e,g.id);if(!t)return;
+      const dx=t.clientX-g.start,dy=t.clientY-g.startY;
+      if(!g.axis){
+        if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
+        g.axis=Math.abs(dx)>=Math.abs(dy)?'x':'y';
+      }
+      if(g.axis!=='x')return;
+      if(e.cancelable)e.preventDefault();
+      const now=performance.now();
+      paint(g.origin-dx/pitch.current);
+      g.last=t.clientX;g.samples.push({x:t.clientX,t:now});
+      g.samples=g.samples.filter(s=>now-s.t<=115);
+    };
+    const touchFinish=(e,cancel=false)=>{
+      const g=gesture.current;if(g?.type!=='touch')return;
+      const t=findTouch(e,g.id);if(!t&&!cancel)return;
+      gesture.current=null;
+      if(cancel||g.axis==='y'){settle(position.current);return}
+      if(e.cancelable)e.preventDefault();
+      suppress.current=Date.now()+500;
+      if(g.axis==='x'){
+        const now=performance.now(),dx=t.clientX-g.start;
+        paint(g.origin-dx/pitch.current);
+        if(t.clientX!==g.last)g.samples.push({x:t.clientX,t:now});
+        const v=wheelVelocity(g.samples,now);
+        // A deliberate short flick must advance at least one cover even
+        // when its displacement is less than half the cover pitch.
+        const initial=Math.round(g.origin);
+        if(Math.abs(dx)>=18&&Math.round(position.current)===initial&&Math.abs(v)<.13){
+          settle(initial-Math.sign(dx));
+        }else coast(v);
+      }else if(g.index!==null){
+        const to=destination(g.index);
+        settle(to,Math.abs(position.current-to)<.025);
+      }else settle(position.current);
+    };
+    const touchEnd=e=>touchFinish(e),touchCancel=e=>touchFinish(e,true);
     el.addEventListener('wheel',scroll,{passive:false});
-    return()=>{stop();observer.disconnect();el.removeEventListener('wheel',scroll)};
+    el.addEventListener('touchstart',touchStart,{passive:true});
+    el.addEventListener('touchmove',touchMove,{passive:false});
+    el.addEventListener('touchend',touchEnd,{passive:false});
+    el.addEventListener('touchcancel',touchCancel,{passive:true});
+    return()=>{stop();observer.disconnect();el.removeEventListener('wheel',scroll);
+      el.removeEventListener('touchstart',touchStart);el.removeEventListener('touchmove',touchMove);
+      el.removeEventListener('touchend',touchEnd);el.removeEventListener('touchcancel',touchCancel)};
+
   },[]);
   useLayoutEffect(()=>{
     stop();nodes.current.length=period(items.length);
@@ -136,7 +193,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     commit(Math.min(selectedRef.current,Math.max(0,items.length-1)));
   },[key]);
   function down(e){
-    if(e.button!==0||!e.isPrimary)return;
+    if(e.pointerType==='touch'||e.button!==0||!e.isPrimary)return;
     if(!data.current.length)return;
     stop();
     gesture.current={id:e.pointerId,type:'pointer',start:e.clientX,last:e.clientX,y:e.clientY,moved:false,samples:[{x:e.clientX,t:performance.now()}]};
