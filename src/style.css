@@ -78,3 +78,21 @@ header .connection button{flex-shrink:0}
 @keyframes section-enter{from{opacity:.72;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
 @media(max-width:680px){header{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;min-height:0}header .search{grid-column:1/-1;max-width:none;justify-self:stretch}header .connection{width:100%;margin:0;max-width:none} .panorama{--nav-small:18px;--nav-large:clamp(61px,20vw,90px);height:calc(var(--nav-large) + 30px)}}
 @media(prefers-reduced-motion:reduce){.panorama .panorama-item{transition:none}.section-enter{animation:none}}
+
+/* Unbranded header and cyclic panorama. All labels share a bottom baseline;
+   x-position and visual size are animated together by LoopingPanorama. */
+header{grid-template-columns:minmax(0,1fr) minmax(158px,220px);gap:18px}
+header .search{justify-self:start;max-width:480px}
+.panorama.panorama-loop{display:block;position:relative;isolation:isolate;overflow:hidden;overflow:clip;height:calc(var(--nav-large) + 32px);padding:0 12px;column-gap:clamp(10px,1.4vw,24px);touch-action:pan-y;cursor:grab;user-select:none}
+.panorama-loop:active{cursor:grabbing}
+.loop-measure{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;display:flex;gap:0;width:max-content;white-space:nowrap;font:400 var(--nav-large)/1 var(--ui-font);letter-spacing:-.04em}
+.loop-measure>span{display:block;flex:none;white-space:nowrap}
+.loop-measure .loop-small-probe{font-size:var(--nav-small)}
+.panorama-loop .loop-item{position:absolute;left:0;bottom:12px;height:calc(var(--nav-large) + 8px);min-width:0;margin:0;padding:0;background:none;border:0;overflow:visible;cursor:pointer;text-align:left;transition:none;scale:1;will-change:transform;touch-action:pan-y}
+.panorama-loop .loop-item>span{position:absolute;left:0;bottom:0;display:block;width:max-content;white-space:nowrap;pointer-events:none;font:400 var(--nav-large)/1 var(--ui-font);letter-spacing:-.04em;transform-origin:left bottom;will-change:transform}
+.panorama-loop .loop-item:active{scale:1}
+.panorama-loop .loop-item:focus-visible{outline:0}
+.panorama-loop .loop-item:focus-visible>span{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.panorama-loop:not([data-ready=true]) .loop-item{visibility:hidden}
+@media(max-width:680px){header{grid-template-columns:minmax(0,1fr) auto;gap:10px}header .search{grid-column:1;grid-row:1;max-width:none;order:0}header .connection{grid-column:2;grid-row:1;width:auto;max-width:136px}.panorama.panorama-loop{padding-inline:14px;column-gap:10px;height:calc(var(--nav-large) + 30px)}}
+@media(max-width:380px){header .connection>span{max-width:68px}header .spotify-login{padding:7px}.search{gap:6px}}
