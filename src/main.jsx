@@ -39,7 +39,9 @@ useLayoutEffect(()=>{
  const observer=new ResizeObserver(()=>{if(menu.clientWidth!==width){width=menu.clientWidth;align(true)}});
  observer.observe(menu);
  let disposed=false;
- document.fonts?.ready.then(()=>{if(!disposed)align(true)});
+ // Only re-align for a real font load; an already-resolved fonts.ready
+ // promise must not cancel every new navigation transition.
+ if(document.fonts?.status==='loading')document.fonts.ready.then(()=>{if(!disposed)align()});
  return()=>{disposed=true;observer.disconnect();navigationMotion.current?.()};
 },[activeNav]);
 function swipeStart(e){
