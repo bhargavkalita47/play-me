@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Play,Pause,Shuffle,Search,Heart,Plus,ExternalLink,ChevronRight,Music2,ArrowLeft,Ellipsis,LogIn} from 'lucide-react';
+import {Play,Pause,Shuffle,Search,Heart,Plus,ExternalLink,ChevronRight,Music2,ArrowLeft,Ellipsis,LogIn,RefreshCw} from 'lucide-react';
 import './style.css';
 import {PlaybackDock} from './components/PlaybackDock.jsx';
 import LoopingPanorama from './components/LoopingPanorama.jsx';
@@ -10,10 +10,10 @@ const initial={connected:false,status:'initializing Spotify',track:null,queue:[]
 function Artwork({track,className=''}) {
  return <div className={'album-art '+className}>{track?.image?<img src={track.image} alt={track.name+' artwork'}/>:<Music2 size={56} strokeWidth={1.25} aria-hidden="true"/>}</div>
 }
-function NowPlaying({track,state,navigate}){
+function NowPlaying({track,state,navigate,liked,allowed,saving,onLike}){
  return <section className="now-screen">
    <Artwork track={track} className="now-cover"/>
-   <div className="now-detail"><p className="eyebrow">{state.playing?'now playing':'paused'}</p><h1>{track?.name||'Nothing playing'}</h1><p className="artist-name">{track?.artist||'Choose a song from your collection.'}</p>{track?.album&&<p className="album-name">{track.album}</p>}<button className="text-link" onClick={()=>navigate('top')}>browse music <ChevronRight size={18}/></button></div>
+   <div className="now-detail"><h1>{track?.name||'Nothing playing'}</h1><p className="artist-name">{track?.artist||'Choose a song from your collection.'}</p>{track?.album&&<p className="album-name">{track.album}</p>}{track&&<button className="wheel-control" aria-label={liked?"Remove from liked songs":"Like song"} disabled={!allowed||saving} onClick={()=>onLike(track)}><Heart size={23} fill={liked?"currentColor":"none"}/></button>}</div>
  </section>
 }
 const NAV=[['all','all'],['top','music'],['artists','artists'],['albums','albums'],['playlists','playlists'],['liked','liked'],['recent','history'],['player','playing'],['queue','queue'],['search','search'],['settings','settings']];
@@ -99,7 +99,7 @@ return <div className={"app unified-app "+(wheel?"wheel-mode":"")}>
 {error&&<div role="alert" className="notice">{error}<button onClick={()=>setError('')}>×</button></div>}
 {page==='all'?<>
  {wheel||<div className="wheel-empty"><p>{topLoading?'Loading your music…':topError?'Your top tracks could not be loaded.':allowed?'No top tracks available yet.':'Connect Spotify to see your top tracks.'}</p>{topError?<button className="text-link" onClick={()=>setTopRefresh(n=>n+1)}>retry</button>:!allowed&&<button className="metro-action" onClick={()=>login().catch(e=>setError(e.message))}>{auth?'grant access':'connect Spotify'}</button>}</div>}
-</>:page==='player'?<NowPlaying track={track} state={state} navigate={navigate}/>:page==='queue'?<>
+</>:page==='player'?<NowPlaying track={track} state={state} navigate={navigate} liked={!!likes[track?.uri]} allowed={allowed} saving={!!saving[track?.uri]} onLike={save}/>:page==='queue'?<>
  {wheel||<p className="wheel-empty empty">Your queue is empty.</p>}
 </>:page==='search'?<>
  <form onSubmit={search} className="search metro-search"><input aria-label="Search Spotify" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search music" autoComplete="off"/><button type="submit" aria-label="Search"><Search size={23}/></button></form>
@@ -109,7 +109,7 @@ return <div className={"app unified-app "+(wheel?"wheel-mode":"")}>
  {collection&&<div className="collection-back"><button className="wheel-control" aria-label="Back to collection list" onClick={()=>changeSection(section==='playlist'?'playlists':'albums')}><ArrowLeft size={22}/></button></div>}
  {libError&&<p role="alert">{libError}</p>}
  {wheel||<p className="wheel-empty empty">{libLoading?'Loading your library…':'Nothing to display yet.'}</p>}
- {more&&<div className="library-more"><button className="wheel-control" aria-label="Load more items" title="Load more" disabled={libLoading} onClick={()=>loadLibrary(section,collection,offset)}><Ellipsis size={23}/></button></div>}
+ <details className="library-more"><summary aria-label="Library options" title="Library options"><Ellipsis size={23}/></summary><div className="library-menu">{!groups&&<><button className="wheel-control" disabled={!state.connected||busy||(!items.length&&!collection)} onClick={e=>{e.currentTarget.closest('details').open=false;playCollection(false)}} aria-label="Play all" title="Play all"><Play size={19}/></button><button className="wheel-control" disabled={!state.connected||busy||(!items.length&&!collection)} onClick={e=>{e.currentTarget.closest('details').open=false;playCollection(true)}} aria-label="Shuffle collection" title="Shuffle collection"><Shuffle size={19}/></button></>}<button className="wheel-control" disabled={libLoading} onClick={e=>{e.currentTarget.closest('details').open=false;loadLibrary(section,collection,0)}} aria-label="Refresh library" title="Refresh library"><RefreshCw size={19}/></button>{more&&<button className="wheel-control" disabled={libLoading} onClick={e=>{e.currentTarget.closest('details').open=false;loadLibrary(section,collection,offset)}} aria-label="Load more items" title="Load more"><Plus size={21}/></button>}</div></details>
  </>}
 </>:<div className="settings-flow"><p>Stream Spotify Premium directly in this browser.</p><p className="empty">{state.status}</p>{auth&&!allowed&&<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Grant Spotify library access</button>}{auth?<><button className="link-button" disabled={!state.connected||busy} onClick={()=>send('transfer')}>Play on this browser</button><button className="link-button" onClick={()=>{logout();setResults([]);setSaved([]);setLikes({});setItems([]);setTopTracks([]);setArt(null);setFocusArt(null);refresh()}}>Disconnect Spotify</button></>:<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Connect Spotify</button>}<a className="link-button" href="https://open.spotify.com/" target="_blank" rel="noreferrer">Open Spotify <ExternalLink size={16}/></a><button className="link-button" onClick={refresh}>Refresh status</button></div>}
 </main>
