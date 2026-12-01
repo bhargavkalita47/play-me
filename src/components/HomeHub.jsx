@@ -1,5 +1,5 @@
 import React,{useLayoutEffect,useRef} from 'react';
-import {Music2,Play,ChevronRight,Search,Library,Heart,History,Disc3} from 'lucide-react';
+import {ChevronRight,Search} from 'lucide-react';
 import {metroEase} from '../motion.js';
 import {MediaWheel} from './MediaWheel.jsx';
 
@@ -15,11 +15,6 @@ function unique(items){return [...new Map(items.filter(t=>t?.uri).map(t=>[t.uri,
 function Rail({items,onActivate,onFocus,label,round=false}){
  return <MediaWheel embedded items={items} label={label} round={round}
    onFocus={onFocus} onActivate={t=>onActivate(t,items)}/>;
-}
-function QuickLinks({onJump}){
- return <div className="hub-quicklinks">
- {[[History,'history','recent'],[Heart,'liked songs','liked'],[Library,'playlists','playlists'],[Disc3,'albums','albums']].map(([Icon,label,id])=><button className="hub-quick" key={id} onClick={()=>onJump(id)}><Icon size={24} strokeWidth={1.4}/><span>{label}</span><ChevronRight size={15}/></button>)}
- </div>
 }
 export function HomeHub({data,loading,errors,allowed,authenticated,request,onSection,onArtwork,onJump,onOpen,onActivate,onConnect,onRetry,onExplore}){
  const root=useRef(null),sections=useRef([]),frame=useRef(0),motion=useRef(0),settleTimer=useRef(0),program=useRef(false),last=useRef(-1),callbacks=useRef({});
@@ -101,7 +96,6 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
   return <section className="home-panel" key={id} ref={el=>{sections.current[i]=el}} aria-label={titles[id]}>
    <div className="home-heading"><h1>{titles[id]}</h1>{sub[id]&&<p>{sub[id]}</p>}</div>
    <div className="home-body">
-    {id==='all'&&<QuickLinks onJump={onJump}/>}
     {id==='explore'?<div className="hub-discovery">
       {['indie','rock','metal','hip hop','jazz','classical','electronic','bollywood'].map(genre=><button key={genre} onClick={()=>onExplore('genre:'+genre)}><Search size={18} strokeWidth={1.4}/>{genre}</button>)}
       {artists.slice(0,4).map(t=><button key={t.uri} onClick={()=>onExplore('artist:'+t.name)}><Search size={18} strokeWidth={1.4}/>{t.name}</button>)}
