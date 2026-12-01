@@ -1,4 +1,4 @@
-import React,{useLayoutEffect,useEffect,useRef,useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
 import {Music2,Play,Pause} from 'lucide-react';
 import {metroEase} from '../motion.js';
 
@@ -103,7 +103,6 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     // remount this component using a distinct key in the app.
     commit(clamp(position.current,0,Math.max(0,items.length-1)));
   },[key]);
-  useEffect(()=>()=>{focus.current?.(null)},[]);
   function down(e){
     if(e.pointerType==='mouse'&&e.button!==0)return;
     if(!data.current.length)return;
