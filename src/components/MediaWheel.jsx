@@ -1,4 +1,4 @@
-import React,{useLayoutEffect,useRef,useState} from 'react';
+import React,{useId,useLayoutEffect,useRef,useState} from 'react';
 import {Music2} from 'lucide-react';
 import {metroEase} from '../motion.js';
 
@@ -10,12 +10,11 @@ export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
 export function wheelGeometry(distance,pitch){
   const a=Math.abs(distance);
-  // Give the two covers crossing the focal point their own clearance.
-  // Compress only the peripheral stack, where overlap is intentional.
+  // Compress the entire stack so adjacent covers sit behind the focal cover.
   const y=Math.sign(distance)*pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
   return {y,
-    scale:.47+.53*Math.exp(-a*a*1.8),
-    opacity:Math.exp(-a*a*.26),
+    scale:.52+.48*Math.exp(-a*a*.85),
+    opacity:Math.exp(-a*a*.28),
     depth:Math.round(1000-a*100)};
 }
 export function wheelVelocity(samples,now){
@@ -24,7 +23,8 @@ export function wheelVelocity(samples,now){
   const first=points[0],last=points.at(-1),dt=last.t-first.t;
   return dt<12?0:clamp((first.y-last.y)/dt,-3.8,3.8);
 }
-export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,onActivate,activeUri,playing=false,ranked=false,renderActions}){
+export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,onActivate,activeUri,playing=false,ranked=false,renderActions,embedded=false,round=false}){
+  const wheelId=useId();
   const root=useRef(null),nodes=useRef([]),position=useRef(initialIndex),frame=useRef(0),gesture=useRef(null),suppress=useRef(0),timer=useRef(0);
   const [selected,setSelected]=useState(initialIndex);
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
@@ -59,7 +59,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.style.zIndex=String(g.depth);
       node.style.pointerEvents=visible?'auto':'none';
     });
-    root.current?.setAttribute('aria-activedescendant','wheel-item-'+center);
+    root.current?.setAttribute('aria-activedescendant',wheelId+'-item-'+center);
     const nearest=indexAt(p);
     if(nearest!==selectedRef.current){selectedRef.current=nearest;setSelected(nearest)}
   }
@@ -106,10 +106,10 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.67,el.clientWidth<700?270:360,el.clientHeight*.59));
+      const size=Math.max(1,Math.min(el.clientWidth*.82,el.clientWidth<700?320:390,el.clientHeight*.61));
       viewportHeight.current=el.clientHeight;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
-      pitch.current=size*.86;
+      pitch.current=Math.max(1,size*.44);
       paint(position.current);
     };
     measure();const observer=new ResizeObserver(measure);observer.observe(el);
@@ -193,18 +193,18 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   }
   const current=items[wrap(selected,items.length)];
   if(!items.length)return <p className="empty wheel-empty">Nothing to display yet.</p>;
-  return <div className="wheel-scene">
-    <div className="media-wheel" ref={root} role="listbox" aria-label={label} aria-activedescendant={'wheel-item-'+slotAt(position.current)} tabIndex={0}
+  return <div className={"wheel-scene"+(embedded?" home-wheel":"")}>
+    <div className="media-wheel" ref={root} role="listbox" aria-label={label} aria-activedescendant={wheelId+'-item-'+slotAt(position.current)} tabIndex={0}
       onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}
       onKeyDown={e=>{const step={ArrowUp:-1,ArrowDown:1,PageUp:-4,PageDown:4}[e.key];if(step){e.preventDefault();settle(Math.round(position.current)+step)}else if(e.key==='Home'||e.key==='End'){e.preventDefault();settle(position.current+circularDistance(e.key==='Home'?0:items.length-1,position.current,items.length))}else if(e.key==='Enter'||e.key===' '){e.preventDefault();settle(Math.round(position.current),true)}}}>
       {Array.from({length:period(items.length)},(_,i)=>{
         const t=items[i%items.length];
-        return <div id={'wheel-item-'+i} key={t.uri+'-'+i} role="option" aria-label={t.name+(t.artist?', '+t.artist:'')} data-wheel-index={i} aria-selected={false} ref={el=>{nodes.current[i]=el}} className="wheel-item" onClick={()=>{if(Date.now()<=suppress.current)return;const to=destination(i),centered=Math.abs(position.current-to)<.025;settle(to,centered)}}>
-          <div className="wheel-art">{t.image?<img src={t.image} alt="" decoding="async" draggable={false}/>:<Music2 size={44} strokeWidth={1.2}/>}</div>
+        return <div id={wheelId+'-item-'+i} key={t.uri+'-'+i} role="option" aria-label={t.name+(t.artist?', '+t.artist:'')} data-wheel-index={i} aria-selected={false} ref={el=>{nodes.current[i]=el}} className="wheel-item" onClick={()=>{if(Date.now()<=suppress.current)return;const to=destination(i),centered=Math.abs(position.current-to)<.025;settle(to,centered)}}>
+          <div className={"wheel-art"+(round?" wheel-art-round":"")}>{t.image?<img src={t.image} alt="" decoding="async" draggable={false}/>:<Music2 size={44} strokeWidth={1.2}/>}</div>
         </div>
       })}
     </div>
     <div className="wheel-focus-text" aria-live="off">{current&&<><strong>{current.name}</strong><small>{current.artist}</small></>}</div>
-    <div className="wheel-actions">{current&&renderActions?.(current,selected)}</div>
+    {renderActions&&<div className="wheel-actions">{current&&renderActions(current,selected)}</div>}
   </div>;
 }
