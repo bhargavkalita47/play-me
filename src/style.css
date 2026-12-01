@@ -194,3 +194,39 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 }
 @media(max-height:450px) and (min-width:681px){.media-wheel{--wheel-pitch:82px;height:250px}.wheel-item{height:84px;margin-top:-42px}.wheel-art{width:70px;height:70px;flex-basis:70px}.wheel-info strong{font-size:32px}}
 @media(prefers-reduced-motion:reduce){.ambient-world img,.unified-app .section-enter{animation:none!important}}
+
+/* Artwork-first wheel: a real remaining-height viewport, not a fixed-height
+   list placed under a fixed player. The dock is in flow on wheel screens. */
+.unified-app.wheel-mode{height:100dvh;min-height:0;overflow:hidden;padding-bottom:0}
+.wheel-mode .unified-content{flex:1 1 0;min-height:0;justify-content:flex-start;overflow:hidden}
+.wheel-mode .wheel-scene{flex:1 1 0;min-height:0;justify-content:flex-start}
+.wheel-mode .media-wheel{flex:1 1 0;height:auto;min-height:0;max-height:none;touch-action:none;overscroll-behavior:contain;overflow:hidden;-webkit-user-select:none;user-select:none}
+.wheel-mode .wheel-caption,.wheel-mode .wheel-actions,.wheel-mode .library-footer,.wheel-mode .metro-search{flex:none}
+.wheel-mode .player-dock{position:relative;left:auto;right:auto;bottom:auto;flex:none;margin-inline:calc(-1 * var(--gutter));width:auto;padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+.wheel-mode .player-dock:before{inset:-12px 0 0}
+.wheel-mode .wheel-actions{margin:0 auto 4px;min-height:38px;z-index:3}
+.wheel-mode .wheel-item{--item-height:calc(var(--wheel-art-size,160px) + 12px);height:var(--item-height);margin-top:calc(-.5 * var(--item-height));gap:18px;padding-inline:16px;touch-action:none;transform-origin:center center}
+.wheel-mode .wheel-item *{touch-action:none;-webkit-user-select:none;user-select:none}
+.wheel-mode .wheel-art{width:var(--wheel-art-size,160px);height:var(--wheel-art-size,160px);flex:0 0 var(--wheel-art-size,160px);background:transparent}
+.wheel-mode .wheel-info{width:min(48%,420px);gap:5px}
+.wheel-mode .wheel-info strong{font-size:clamp(18px,2.1vw,28px);font-weight:400;letter-spacing:-.02em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wheel-mode .wheel-info small{font-size:clamp(12px,1.3vw,16px);font-weight:400}
+.wheel-mode .wheel-rank{font-size:12px;min-width:20px}
+.wheel-mode .wheel-caption{padding-top:3px}
+@media(max-width:680px){
+ .wheel-mode.unified-app{padding-top:9px;padding-bottom:0}
+ .wheel-mode .system-bar{min-height:32px}
+ .wheel-mode .panorama.panorama-loop{height:calc(var(--nav-large) + 16px)}
+ .wheel-mode .wheel-item{gap:12px;padding-inline:22px}
+ .wheel-mode .wheel-info{flex:1;min-width:0;width:auto}
+ .wheel-mode .wheel-info strong{font-size:19px;line-height:1.18}
+ .wheel-mode .wheel-info small{font-size:12px}
+ .wheel-mode .wheel-rank{min-width:16px;font-size:11px}
+ .wheel-mode .wheel-actions{min-height:34px;gap:17px}
+ .wheel-mode .player-dock{padding-top:7px;padding-bottom:calc(5px + env(safe-area-inset-bottom))}
+ .wheel-mode .now .thumb.large{width:38px;height:38px}
+ .wheel-mode .now h1{font-size:17px}
+ .wheel-mode .seek{font-size:11px}
+ .wheel-mode .controls{margin-top:1px}
+ .wheel-mode .library-footer{min-height:26px;margin:0}
+}

@@ -8,8 +8,8 @@ import {metroEase} from '../motion.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function wheelGeometry(distance,pitch){
   const a=Math.abs(distance);
-  return {y:distance*pitch+Math.sign(distance)*pitch*.30*(1-Math.exp(-a*1.5)),
-    scale:.64+.36*Math.exp(-a*a*.72),
+  return {y:distance*pitch+Math.sign(distance)*pitch*.12*(1-Math.exp(-a*1.5)),
+    scale:.43+.57*Math.exp(-a*a*.95),
     opacity:Math.max(.06,1-a*a*.105),
     depth:Math.round(100-a*10)};
 }
@@ -24,7 +24,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const [selected,setSelected]=useState(initialIndex);
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
-  const pitch=useRef(90);
+  const pitch=useRef(118);
   const key=items.map(t=>t.uri).join('|');
   function stop(){cancelAnimationFrame(frame.current);frame.current=0;clearTimeout(timer.current)}
   function paint(value){
@@ -85,7 +85,14 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   useLayoutEffect(()=>{
     if(!root.current)return;
     const el=root.current;
-    const measure=()=>{pitch.current=parseFloat(getComputedStyle(el).getPropertyValue('--wheel-pitch'))||90;paint(position.current)};
+    const measure=()=>{
+      // Derive artwork size from the real available viewport, not vh
+      // estimates that can put the wheel underneath Chrome's browser bars.
+      const size=Math.max(74,Math.min(el.clientWidth<700?160:214,el.clientHeight*.46));
+      el.style.setProperty('--wheel-art-size',size+'px');
+      pitch.current=Math.max(72,size*.87+12);
+      paint(position.current);
+    };
     measure();const observer=new ResizeObserver(measure);observer.observe(el);
     const scroll=e=>{
       if(e.ctrlKey)return;
@@ -94,8 +101,45 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       paint(position.current+delta/pitch.current);
       timer.current=setTimeout(()=>settle(position.current),130);
     };
+    // Native non-passive touch listeners prevent Chrome/Android from taking
+    // the gesture for page scrolling. Handle touch separately from mouse
+    // pointers, including taps, so synthetic clicks never double-activate.
+    function findTouch(event,id){return Array.from(event.changedTouches).find(t=>t.identifier===id)}
+    const touchStart=e=>{
+      if(e.touches.length!==1||!data.current.length)return;
+      e.preventDefault();stop();
+      const t=e.changedTouches[0],option=e.target.closest?.('[data-wheel-index]');
+      gesture.current={id:t.identifier,type:'touch',start:t.clientY,last:t.clientY,x:t.clientX,moved:false,index:option?Number(option.dataset.wheelIndex):null,samples:[{y:t.clientY,t:performance.now()}]};
+    };
+    const touchMove=e=>{
+      const g=gesture.current;if(g?.type!=='touch')return;
+      const t=findTouch(e,g.id);if(!t)return;
+      e.preventDefault();
+      const now=performance.now();
+      if(Math.abs(t.clientY-g.start)>4)g.moved=true;
+      if(g.moved)paint(position.current+(g.last-t.clientY)/pitch.current);
+      g.last=t.clientY;g.samples.push({y:t.clientY,t:now});g.samples=g.samples.filter(s=>now-s.t<=115);
+    };
+    const touchFinish=(e,cancel=false)=>{
+      const g=gesture.current;if(g?.type!=='touch')return;
+      const t=findTouch(e,g.id);if(!t&&!cancel)return;
+      e.preventDefault();gesture.current=null;suppress.current=Date.now()+500;
+      if(cancel){settle(position.current);return}
+      if(g.moved){
+        const now=performance.now();
+        if(t.clientY!==g.last){paint(position.current+(g.last-t.clientY)/pitch.current);g.samples.push({y:t.clientY,t:now})}
+        coast(wheelVelocity(g.samples,now));
+      }else if(g.index!==null){
+        const centered=Math.abs(position.current-g.index)<.025;settle(g.index,centered);
+      }else settle(position.current);
+    };
+    const touchEnd=e=>touchFinish(e),touchCancel=e=>touchFinish(e,true);
     el.addEventListener('wheel',scroll,{passive:false});
-    return()=>{stop();observer.disconnect();el.removeEventListener('wheel',scroll)};
+    el.addEventListener('touchstart',touchStart,{passive:false});
+    el.addEventListener('touchmove',touchMove,{passive:false});
+    el.addEventListener('touchend',touchEnd,{passive:false});
+    el.addEventListener('touchcancel',touchCancel,{passive:false});
+    return()=>{stop();observer.disconnect();el.removeEventListener('wheel',scroll);el.removeEventListener('touchstart',touchStart);el.removeEventListener('touchmove',touchMove);el.removeEventListener('touchend',touchEnd);el.removeEventListener('touchcancel',touchCancel)};
   },[]);
   useLayoutEffect(()=>{
     stop();nodes.current.length=items.length;
@@ -104,13 +148,13 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     commit(clamp(position.current,0,Math.max(0,items.length-1)));
   },[key]);
   function down(e){
-    if(e.pointerType==='mouse'&&e.button!==0)return;
+    if(e.pointerType==='touch'||e.button!==0)return;
     if(!data.current.length)return;
     stop();
-    gesture.current={id:e.pointerId,start:e.clientY,last:e.clientY,x:e.clientX,moved:false,samples:[{y:e.clientY,t:performance.now()}]};
+    gesture.current={id:e.pointerId,type:'pointer',start:e.clientY,last:e.clientY,x:e.clientX,moved:false,samples:[{y:e.clientY,t:performance.now()}]};
   }
   function move(e){
-    const g=gesture.current;if(!g||g.id!==e.pointerId)return;
+    const g=gesture.current;if(!g||g.type!=='pointer'||g.id!==e.pointerId)return;
     if(!g.moved&&Math.abs(e.clientY-g.start)>6&&Math.abs(e.clientY-g.start)>Math.abs(e.clientX-g.x)){
       g.moved=true;try{root.current.setPointerCapture(e.pointerId)}catch{}
     }
@@ -120,7 +164,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     g.last=e.clientY;g.samples.push({y:e.clientY,t:now});g.samples=g.samples.filter(s=>now-s.t<=115);
   }
   function end(e,cancel=false){
-    const g=gesture.current;if(!g||g.id!==e.pointerId)return;
+    const g=gesture.current;if(!g||g.type!=='pointer'||g.id!==e.pointerId)return;
     gesture.current=null;
     if(!g.moved){if(cancel)settle(position.current);return}
     suppress.current=Date.now()+400;
@@ -134,7 +178,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     <div className="media-wheel" ref={root} role="listbox" aria-label={label} aria-activedescendant={'wheel-item-'+selected} tabIndex={0}
       onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}
       onKeyDown={e=>{const step={ArrowUp:-1,ArrowDown:1,PageUp:-4,PageDown:4}[e.key];if(step){e.preventDefault();settle(Math.round(position.current)+step)}else if(e.key==='Home'||e.key==='End'){e.preventDefault();settle(e.key==='Home'?0:items.length-1)}else if(e.key==='Enter'||e.key===' '){e.preventDefault();settle(Math.round(position.current),true)}}}>
-      {items.map((t,i)=><div id={'wheel-item-'+i} key={t.uri+'-'+i} role="option" aria-selected={i===selected} ref={el=>{nodes.current[i]=el}} className="wheel-item" onClick={()=>{if(Date.now()<=suppress.current)return;const centered=Math.abs(position.current-i)<.025;settle(i,centered)}}>
+      {items.map((t,i)=><div id={'wheel-item-'+i} key={t.uri+'-'+i} role="option" data-wheel-index={i} aria-selected={i===selected} ref={el=>{nodes.current[i]=el}} className="wheel-item" onClick={()=>{if(Date.now()<=suppress.current)return;const centered=Math.abs(position.current-i)<.025;settle(i,centered)}}>
         {ranked&&<span className="wheel-rank">{String(i+1).padStart(2,'0')}</span>}
         <div className="wheel-art">{t.image?<img src={t.image} alt="" loading={Math.abs(i-initialIndex)<4?'eager':'lazy'} decoding="async" draggable={false}/>:<Music2 size={32} strokeWidth={1.2}/>}</div>
         <div className="wheel-info"><strong>{t.name}</strong><small>{t.artist}</small></div>
