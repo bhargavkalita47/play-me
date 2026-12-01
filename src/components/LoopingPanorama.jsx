@@ -24,10 +24,48 @@ export function panoramaLayout(active,widths,scale,gap,pad,copies=COPIES){
   for(let i=active-1;i>=0;i--)items[i].x=items[i+1].x-width(i)-gap;
   return items;
 }
+// A fractional index represents the live gesture, not a selected page.
+// Blend adjacent settled layouts with no easing during direct manipulation.
+export function fractionalLayout(position,widths,scale,gap,pad,copies=COPIES){
+  const count=widths.length*copies;
+  const p=Math.max(0,Math.min(count-1,position));
+  const i=Math.floor(p),f=p-i;
+  const a=panoramaLayout(i,widths,scale,gap,pad,copies);
+  if(f===0||i===count-1)return a;
+  const b=panoramaLayout(i+1,widths,scale,gap,pad,copies);
+  return a.map((v,j)=>({
+    x:v.x+(b[j].x-v.x)*f,
+    scale:v.scale+(b[j].scale-v.scale)*f,
+    emphasis:v.emphasis+(b[j].emphasis-v.emphasis)*f
+  }));
+}
+// Convert pointer travel to a continuous index using each title's measured
+// width. Carry leftover travel across any number of sections in either direction.
+export function advancePosition(position,pixels,widths,gap){
+  const n=widths.length;
+  if(!n||!Number.isFinite(position)||!Number.isFinite(pixels))return position;
+  const span=i=>Math.max(70,widths[mod(i,n)]+gap);
+  const cycle=widths.reduce((sum,_,i)=>sum+span(i),0);
+  const laps=Math.trunc(pixels/cycle);
+  position+=laps*n;pixels-=laps*cycle;
+  while(Math.abs(pixels)>1e-7){
+    if(pixels>0){
+      const i=Math.floor(position),length=span(i),remaining=(i+1-position)*length;
+      if(pixels<remaining){position+=pixels/length;break}
+      position=i+1;pixels-=remaining;
+    }else{
+      const i=Math.ceil(position)-1,length=span(i),remaining=(position-i)*length;
+      if(-pixels<remaining){position+=pixels/length;break}
+      position=i;pixels+=remaining;
+    }
+  }
+  return position;
+}
 export default function LoopingPanorama({items,activeId,onNavigate}){
   const n=items.length;
   const root=useRef(null),nodes=useRef([]),probes=useRef([]);
   const metrics=useRef(null),visual=useRef(null),target=useRef(middle(items.findIndex(([id])=>id===activeId),n));
+  const position=useRef(target.current);
   const raf=useRef(0),pending=useRef(null),drag=useRef(null),suppress=useRef(0),wheel=useRef({at:0,sum:0});
   const activeRef=useRef(activeId),navigateRef=useRef(onNavigate);
   activeRef.current=activeId;navigateRef.current=onNavigate;
@@ -47,7 +85,19 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
   }
   function layout(index){
     const m=metrics.current;
-    return panoramaLayout(index,m.widths,m.scale,m.gap,m.pad);
+    return fractionalLayout(index,m.widths,m.scale,m.gap,m.pad);
+  }
+  function renderPosition(index){
+    position.current=index;
+    draw(layout(index));
+  }
+  function rebaseDrag(index){
+    // Keep the rendered coordinate in the middle copy. Translating by a
+    // whole cycle only changes clone identities, never visible geometry.
+    const rebased=middle(Math.floor(index),n)+(index-Math.floor(index));
+    const shift=rebased-index;
+    if(Math.abs(shift)>.5)target.current+=Math.round(shift);
+    renderPosition(rebased);
   }
   function accessibility(index,moveFocus=false){
     const focused=root.current?.contains(document.activeElement);
@@ -61,7 +111,7 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     if(moveFocus&&focused)nodes.current[index]?.focus({preventScroll:true});
   }
   function snap(index,focus=false){
-    stop();target.current=middle(index,n);draw(layout(target.current));accessibility(target.current,focus);
+    stop();target.current=middle(index,n);renderPosition(target.current);accessibility(target.current,focus);
   }
   function measure(){
     const el=root.current;if(!el||!probes.current[0])return;
@@ -76,18 +126,14 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     if(!metrics.current)return;
     stop();
     if(index<0||index>=n*COPIES){snap(index,true);return}
-    const from=visual.current||layout(target.current),to=layout(index);
+    const from=position.current;
     target.current=index;accessibility(index,true);
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){snap(index,true);return}
     let start;
     function frame(now){
       if(start===undefined)start=now;
       const t=Math.min(1,(now-start)/DURATION),p=metroEase(t);
-      draw(from.map((v,i)=>({
-        x:v.x+(to[i].x-v.x)*p,
-        scale:v.scale+(to[i].scale-v.scale)*p,
-        emphasis:v.emphasis+(to[i].emphasis-v.emphasis)*p
-      })));
+      renderPosition(from+(index-from)*p);
       if(t<1)raf.current=requestAnimationFrame(frame);
       else {raf.current=0;snap(index,true)}
     }
@@ -97,7 +143,8 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     if(!metrics.current)return;
     const id=items[mod(index,n)][0];
     if(index<n||index>n*(COPIES-1)-1){
-      const delta=index-target.current;snap(target.current,true);index=target.current+delta;
+      const shift=middle(Math.floor(position.current),n)-Math.floor(position.current);
+      renderPosition(position.current+shift);target.current+=shift;index+=shift;
     }
     if(id===activeRef.current){pending.current=null;animate(index);return}
     pending.current=index;navigateRef.current(id);
@@ -127,33 +174,39 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     if(logical<0||!metrics.current)return;
     const next=pending.current??nearest(target.current,logical,n);
     pending.current=null;
-    if(next!==target.current||drag.current)animate(next);
+    if(next!==target.current||Math.abs(position.current-next)>1e-5)animate(next);
   },[activeId]);
   function down(e){
     if(e.pointerType==='mouse'&&e.button!==0)return;
     if(!visual.current)return;
-    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,base:null,moved:false};
+    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,moved:false};
   }
   function move(e){
     const g=drag.current;if(!g||g.id!==e.pointerId)return;
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
     if(!g.moved&&Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)*1.35){
-      g.moved=true;stop();g.base=visual.current;try{root.current.setPointerCapture(e.pointerId)}catch{}
+      g.moved=true;stop();pending.current=null;try{root.current.setPointerCapture(e.pointerId)}catch{}
     }
-    if(g.moved)draw(g.base.map(v=>({...v,x:v.x+dx})));
+    if(g.moved){
+      const m=metrics.current,travel=g.lastX-e.clientX;
+      g.lastX=e.clientX;
+      if(travel)rebaseDrag(advancePosition(position.current,travel,m.widths,m.gap));
+    }
   }
   function end(e,cancel=false){
     const g=drag.current;if(!g||g.id!==e.pointerId)return;
     drag.current=null;
     if(!g.moved)return;
     suppress.current=Date.now()+350;
-    const dx=e.clientX-g.x;
-    if(!cancel&&Math.abs(dx)>=35)request(target.current+(dx<0?1:-1));
-    else animate(target.current);
+    const m=metrics.current;
+    if(!cancel&&e.clientX!==g.lastX)rebaseDrag(advancePosition(position.current,g.lastX-e.clientX,m.widths,m.gap));
+    const selected=items.findIndex(([id])=>id===activeRef.current);
+    const destination=cancel?nearest(Math.round(position.current),selected,n):Math.round(position.current);
+    request(destination);
   }
   return <nav ref={root} className="panorama panorama-loop" aria-label="Main navigation"
     onPointerDown={down} onPointerMove={move} onPointerUp={endPointer=>end(endPointer)} onPointerCancel={e=>end(e,true)}
-    onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();request(target.current+(e.key==='ArrowRight'?1:-1))}}}>
+    onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();request(Math.round(position.current)+(e.key==='ArrowRight'?1:-1))}}}>
     <div className="loop-measure" aria-hidden="true">{items.map(([id,label],i)=><span key={id} ref={el=>{probes.current[i]=el}}>{label}</span>)}<span className="loop-small-probe">Music</span></div>
     {Array.from({length:n*COPIES},(_,i)=>{
       const [id,label]=items[mod(i,n)];
