@@ -10,15 +10,23 @@ export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.52){
   const a=Math.abs(distance);
-  const scale=.52+.48*Math.exp(-a*a*.85);
-  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
-  // Keep the entire scaled square within the actual viewport, including
-  // while two covers exchange focus. Never clip a partially visible cover.
-  const limit=Math.max(0,width/2-size*scale/2-3);
+  const scale=.52+.48*Math.exp(-a*a*1.05);
+  // Open the two covers slightly as they exchange focus, then tuck the
+  // outgoing one behind the next. The center always faces the viewer.
+  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64+.32*Math.sin(Math.PI*Math.min(a,1)));
+  const turn=-Math.sign(distance)*24*Math.tanh(a*1.8);
+  const perspective=Math.max(1,size*4);
+  const radians=Math.abs(turn)*Math.PI/180;
+  const half=size*scale/2;
+  const projectedHalf=half*Math.cos(radians)/(1-half*Math.sin(radians)/perspective);
+  const limit=Math.max(0,width/2-projectedHalf-3);
   const x=Math.sign(distance)*Math.min(travel,limit);
-  const fade=clamp((4-a)/.8,0,1);
-  return {x,scale,opacity:Math.exp(-a*a*.28)*fade,
-    depth:Math.round(1000-a*100)};
+  // Neighbouring cards must be opaque: fading the entire card makes the
+  // next artwork bleed through the one in front during the handoff.
+  const opacity=clamp((4-a)/1.2,0,1);
+  const shade=.52*(1-Math.exp(-a*.7));
+  return {x,scale,turn,perspective,opacity,shade,
+    depth:Math.round(10000-a*1000)};
 }
 export function wheelVelocity(samples,now){
   const points=samples.filter(s=>now-s.t<=115);
@@ -53,9 +61,12 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
       node.style.visibility=visible?'visible':'hidden';
-      node.style.transform='translate3d('+g.x+'px,0,0) scale('+g.scale+')';
+      // Per-cover perspective deliberately avoids preserve-3d on the parent:
+      // each artwork is painted as an independent opaque stacking layer.
+      node.style.transform='translateX('+g.x+'px) perspective('+g.perspective+'px) rotateY('+g.turn+'deg) scale('+g.scale+')';
+      node.style.setProperty('--cover-shade',String(g.shade));
       node.style.opacity=String(g.opacity);
-      node.style.zIndex=String(i===center?2000:g.depth);
+      node.style.zIndex=String(i===center?20000:g.depth);
       node.style.pointerEvents=visible?'auto':'none';
     });
     root.current?.setAttribute('aria-activedescendant',wheelId+'-item-'+center);
