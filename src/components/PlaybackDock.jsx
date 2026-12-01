@@ -1,5 +1,5 @@
 import React,{useRef} from 'react';
-import {Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Volume2,VolumeX,Disc3,Heart} from 'lucide-react';
+import {Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Disc3,Heart} from 'lucide-react';
 
 export function formatTime(ms=0){
   const seconds=Math.max(0,Math.floor((Number(ms)||0)/1000));
@@ -29,16 +29,10 @@ export function MediaRange({label,max,value,disabled,onChange,onCommit,onGesture
     onBlur={e=>{if(gesture.current==='key')commit(e.currentTarget)}}
     onChange={e=>{const n=Number(e.currentTarget.value);onChange(n);if(!gesture.current)onCommit(n)}}/>;
 }
-export function PlaybackDock({track,state,position,setPosition,setDragging,volume,setVolume,busy,allowed,liked,saving,onLike,send}){
-  const committedVolume=useRef(volume),lastAudible=useRef(volume||50);
+export function PlaybackDock({track,state,position,setPosition,setDragging,busy,allowed,liked,saving,onLike,send}){
   const enabled=state.connected&&!busy;
   const duration=track?.duration||0;
   const repeat=state.repeat||'off';
-  async function commitVolume(n){
-    setVolume(n);
-    if(await send('volume',n)){committedVolume.current=n;if(n>0)lastAudible.current=n}
-    else setVolume(committedVolume.current);
-  }
   const button=(Icon,label,action,value,pressed,primary=false)=><ControlButton icon={Icon} label={label} disabled={!enabled} pressed={pressed} primary={primary} onClick={()=>send(action,value)}/>;
   return <div className="player-dock" role="region" aria-label="Music playback controls" aria-busy={busy}>
     <span className="sr-only" role="status">{busy?'Updating playback controls':''}</span>
@@ -60,9 +54,6 @@ export function PlaybackDock({track,state,position,setPosition,setDragging,volum
         {button(repeat==='track'?Repeat1:Repeat,'Repeat: '+(repeat==='context'?'all tracks':repeat==='track'?'one track':'off'),'repeat',repeat==='off'?'context':repeat==='context'?'track':'off',repeat!=='off')}
       </div>
     </section>
-    <section className="module controls" aria-label="Volume">
-      <span>Volume</span><ControlButton icon={volume===0?VolumeX:Volume2} label={volume===0?'Unmute':'Mute'} disabled={!enabled} pressed={volume===0} onClick={()=>commitVolume(volume===0?lastAudible.current:0)}/>
-      <MediaRange label="Volume" max={100} value={volume} disabled={!state.connected} onChange={setVolume} onCommit={commitVolume} onCancel={()=>setVolume(committedVolume.current)} valueText={volume+' percent'}/><b>{volume}%</b>
-    </section>
+
   </div>;
 }
