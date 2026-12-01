@@ -1,6 +1,7 @@
 import React,{useLayoutEffect,useRef} from 'react';
 import {Music2,Play,ChevronRight,Search,Library,Heart,History,Disc3} from 'lucide-react';
 import {metroEase} from '../motion.js';
+import {MediaWheel} from './MediaWheel.jsx';
 
 export const HOME_SECTIONS=[
  ['all','all'],['top','music'],['recent','history'],['artists','artists'],['albums','albums'],['playlists','playlists'],['mixes','mixes'],['liked','liked'],['rediscover','rediscover'],['explore','explore']
@@ -11,13 +12,9 @@ export function sectionMotion(distance){
  return {titleScale:1-.42*d,titleOpacity:1-d,bodyOpacity:1-d*.94,bodyY:distance*24};
 }
 function unique(items){return [...new Map(items.filter(t=>t?.uri).map(t=>[t.uri,t])).values()]}
-function Rail({items,onActivate,label,round=false}){
- return <div className="hub-rail" aria-label={label} tabIndex={0}>
- {items.map((t,i)=><button key={t.uri+'-'+i} className="hub-artwork" onClick={()=>onActivate(t,items)}>
- <span className={'hub-cover '+(round?'artist-cover':'')}>{t.image?<img src={t.image} alt="" loading={i<3?'eager':'lazy'} decoding="async" draggable={false}/>:<Music2 size={42} strokeWidth={1}/>}</span>
- <strong>{t.name}</strong><small>{t.artist}</small>
- </button>)}
- </div>
+function Rail({items,onActivate,onFocus,label,round=false}){
+ return <MediaWheel embedded items={items} label={label} round={round}
+   onFocus={onFocus} onActivate={t=>onActivate(t,items)}/>;
 }
 function QuickLinks({onJump}){
  return <div className="hub-quicklinks">
@@ -34,10 +31,13 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
  const rediscover=(data.longTerm||[]).filter(t=>!known.has(t.uri));
  const groups={all:unique([...recent,...top]).slice(0,8),top,recent,artists,albums,playlists,mixes,liked,rediscover,explore:[]};
  const groupRef=useRef(groups);groupRef.current=groups;
+ const sectionFocus=useRef({});
+ function artworkFor(id){const list=groupRef.current[id]||[];return (list.find(t=>t.uri===sectionFocus.current[id]?.uri)||list[0])?.image||null}
+ function focusSection(id,t){sectionFocus.current[id]=t;if(ids[last.current]===id)callbacks.current.onArtwork?.(artworkFor(id))}
  function publish(index){
    const id=ids[index];if(!id)return;
    callbacks.current.onSection?.(id);
-   callbacks.current.onArtwork?.(groupRef.current[id]?.[0]?.image||null);
+   callbacks.current.onArtwork?.(artworkFor(id));
    last.current=index;
  }
  function paint(){
@@ -91,7 +91,7 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
  },[]);
  const initialized=useRef(false);
  useLayoutEffect(()=>{go(request?.id||'all',!initialized.current);initialized.current=true},[request?.seq]);
- useLayoutEffect(()=>{const id=ids[last.current];if(id)callbacks.current.onArtwork?.(groupRef.current[id]?.[0]?.image||null)},[data]);
+ useLayoutEffect(()=>{const id=ids[last.current];if(id)callbacks.current.onArtwork?.(artworkFor(id))},[data]);
  const titles={all:'jump back in',top:'on repeat',recent:'recently played',artists:'your favourite artists',albums:'your albums',playlists:'your playlists',mixes:'your saved mixes',liked:'recently added',rediscover:'rediscover',explore:'explore'};
  const sub={all:'',top:'Your Spotify top tracks',recent:'',artists:'',albums:'Saved albums',playlists:'',mixes:'Saved mix and radio playlists',liked:'Your recently liked songs',rediscover:'Long-term favourites outside your current top tracks and recent listening',explore:'Search the Spotify catalogue'};
  const source={all:'recent',top:'top',recent:'recent',artists:'artists',albums:'albums',playlists:'playlists',mixes:'playlists',liked:'liked',rediscover:'longTerm'};
@@ -105,7 +105,7 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
     {id==='explore'?<div className="hub-discovery">
       {['indie','rock','metal','hip hop','jazz','classical','electronic','bollywood'].map(genre=><button key={genre} onClick={()=>onExplore('genre:'+genre)}><Search size={18} strokeWidth={1.4}/>{genre}</button>)}
       {artists.slice(0,4).map(t=><button key={t.uri} onClick={()=>onExplore('artist:'+t.name)}><Search size={18} strokeWidth={1.4}/>{t.name}</button>)}
-    </div>:empty?<div className="home-empty"><p>{!allowed?'Connect Spotify to see your music.':loading[kind]?'Loading…':errors[kind]?'Could not load this collection.':id==='mixes'?'No saved mixes or radio playlists found.':id==='rediscover'?'No additional long-term favourites available.':'Nothing here yet.'}</p>{!allowed?<button onClick={onConnect}>{authenticated?'grant access':'connect Spotify'}</button>:errors[kind]?<button onClick={()=>onRetry(kind)}>retry</button>:null}</div>:<Rail items={list.slice(0,20)} label={titles[id]} round={id==='artists'} onActivate={onActivate}/>}
+    </div>:empty?<div className="home-empty"><p>{!allowed?'Connect Spotify to see your music.':loading[kind]?'Loading…':errors[kind]?'Could not load this collection.':id==='mixes'?'No saved mixes or radio playlists found.':id==='rediscover'?'No additional long-term favourites available.':'Nothing here yet.'}</p>{!allowed?<button onClick={onConnect}>{authenticated?'grant access':'connect Spotify'}</button>:errors[kind]?<button onClick={()=>onRetry(kind)}>retry</button>:null}</div>:<Rail items={list.slice(0,20)} label={titles[id]} round={id==='artists'} onActivate={onActivate} onFocus={t=>focusSection(id,t)}/>}
     {kind&&id!=='all'&&id!=='mixes'&&id!=='rediscover'&&<button className="home-view-all" onClick={()=>onOpen(kind)}>browse all <ChevronRight size={19}/></button>}
     {id==='mixes'&&<button className="home-view-all" onClick={()=>onOpen('playlists')}>browse playlists <ChevronRight size={19}/></button>}
    </div>
