@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Play,Pause,Shuffle,Search,Heart,Plus,ExternalLink,ChevronRight,Music2} from 'lucide-react';
+import {Play,Pause,Shuffle,Search,Heart,Plus,ExternalLink,ChevronRight,Music2,ArrowLeft,Ellipsis,LogIn} from 'lucide-react';
 import './style.css';
 import {PlaybackDock} from './components/PlaybackDock.jsx';
 import LoopingPanorama from './components/LoopingPanorama.jsx';
@@ -87,35 +87,33 @@ function activateItem(t){
  else playRow(t,wheelItems);
 }
 function itemActions(t){
- if(groups)return <><button className="wheel-control" onClick={()=>activateItem(t)}>{section==='artists'?'browse artist':'open '+(section==='albums'?'album':'playlist')}<ChevronRight size={18}/></button>{section!=='artists'&&<button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('context',{uri:t.uri})}><Play size={19}/> play</button>}{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={18}/></a>}</>;
- return <><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>activateItem(t)} aria-label={t.uri===track?.uri&&state.playing?'Pause':'Play'}>{t.uri===track?.uri&&state.playing?<Pause size={20} fill="currentColor"/>:<Play size={20} fill="currentColor"/>} {t.uri===track?.uri&&state.playing?'pause':'play'}</button><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('queue',t.uri)} aria-label="Add to queue"><Plus size={21}/></button><button className="wheel-control" disabled={!allowed||saving[t.uri]} onClick={()=>save(t)} aria-label={likes[t.uri]?'Remove from liked songs':'Like song'}><Heart size={20} fill={likes[t.uri]?'currentColor':'none'}/></button>{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={17}/></a>}</>;
+ if(groups)return <><button className="wheel-control" onClick={()=>activateItem(t)} aria-label={section==='artists'?'Browse artist':'Open collection'} title="Open"><ChevronRight size={22}/></button>{section!=='artists'&&<button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('context',{uri:t.uri})} aria-label="Play collection" title="Play collection"><Play size={20}/></button>}{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={18}/></a>}</>;
+ return <><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>activateItem(t)} aria-label={t.uri===track?.uri&&state.playing?'Pause':'Play'}>{t.uri===track?.uri&&state.playing?<Pause size={20} fill="currentColor"/>:<Play size={20} fill="currentColor"/>}</button><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('queue',t.uri)} aria-label="Add to queue"><Plus size={21}/></button><button className="wheel-control" disabled={!allowed||saving[t.uri]} onClick={()=>save(t)} aria-label={likes[t.uri]?'Remove from liked songs':'Like song'}><Heart size={20} fill={likes[t.uri]?'currentColor':'none'}/></button>{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={17}/></a>}</>;
 }
-const wheel=wheelItems.length>0?<MediaWheel key={wheelKey} items={wheelItems} ranked={page==='all'||(page==='library'&&section==='top')} activeUri={track?.uri} playing={state.playing} label={page==='all'?'Most played songs':activeNav} onFocus={t=>setFocusArt({key:wheelKey,image:t?.image||null})} onActivate={activateItem} renderActions={itemActions}/>:null;
+const wheel=wheelItems.length>0?<MediaWheel key={wheelKey} items={wheelItems} ranked={page==='all'||(page==='library'&&section==='top')} activeUri={track?.uri} playing={state.playing} label={page==='all'?'Most played songs':activeNav} onFocus={t=>setFocusArt({key:wheelKey,image:t?.image||null,item:t})} onActivate={activateItem} renderActions={itemActions}/>:null;
 return <div className={"app unified-app "+(wheel?"wheel-mode":"")}>
 <div className="ambient-world" aria-hidden="true">{ambient&&<img key={ambient} src={ambient} alt=""/>}</div>
-<header className="system-bar"><span className="system-title">music</span><div className="connection"><i className={'led '+(state.connected?'lit':'')}/><span>{state.connected?'connected':state.status}</span>{!auth&&<button className="spotify-login" onClick={()=>login().catch(e=>setError(e.message))}>connect</button>}</div><button className="system-search" aria-label="Search music" onClick={()=>navigate('search')}><Search size={22} strokeWidth={1.6}/></button></header>
+<header className="system-bar minimal-header"><span className="sr-only" role="status">{state.status}</span>{!auth&&<button className="system-search" aria-label="Connect Spotify" onClick={()=>login().catch(e=>setError(e.message))}><LogIn size={21}/></button>}<button className="system-search" aria-label="Search music" onClick={()=>navigate('search')}><Search size={22} strokeWidth={1.6}/></button></header>
 <LoopingPanorama items={NAV} activeId={activeNav} onNavigate={navigate}/>
 <main key={wheelKey} className="section-enter unified-content">
 {error&&<div role="alert" className="notice">{error}<button onClick={()=>setError('')}>×</button></div>}
 {page==='all'?<>
- <div className="wheel-caption"><span>most played</span>{topTracks.length>0&&<button className="text-link" onClick={()=>navigate('top')}>all music <ChevronRight size={16}/></button>}</div>
  {wheel||<div className="wheel-empty"><p>{topLoading?'Loading your music…':topError?'Your top tracks could not be loaded.':allowed?'No top tracks available yet.':'Connect Spotify to see your top tracks.'}</p>{topError?<button className="text-link" onClick={()=>setTopRefresh(n=>n+1)}>retry</button>:!allowed&&<button className="metro-action" onClick={()=>login().catch(e=>setError(e.message))}>{auth?'grant access':'connect Spotify'}</button>}</div>}
 </>:page==='player'?<NowPlaying track={track} state={state} navigate={navigate}/>:page==='queue'?<>
- <div className="wheel-caption"><span>up next</span></div>{wheel||<p className="wheel-empty empty">Your queue is empty.</p>}
+ {wheel||<p className="wheel-empty empty">Your queue is empty.</p>}
 </>:page==='search'?<>
  <form onSubmit={search} className="search metro-search"><input aria-label="Search Spotify" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search music" autoComplete="off"/><button type="submit" aria-label="Search"><Search size={23}/></button></form>
  {loading?<p className="wheel-empty empty">searching…</p>:wheel||<p className="wheel-empty empty">{q?'No results loaded.':'Search for songs or artists.'}</p>}
 </>:page==='library'?<>
  {!allowed?<div className="wheel-empty"><p>Authorize library access to sync your Spotify account.</p><button className="spotify-login" onClick={()=>login().catch(e=>setError(e.message))}>reconnect</button></div>:<>
- <div className="wheel-caption library-caption">{collection?<><button className="text-link" onClick={()=>changeSection(section==='playlist'?'playlists':'albums')}>← back</button><span>{collection.name}</span></>:<span>{section==='top'?'most played':section==='artists'?'your top artists':section==='recent'?'recently played':section==='liked'?'liked songs':'your collection'}</span>}
- <button className="text-link" disabled={libLoading} onClick={()=>loadLibrary(section,collection,0)}>refresh</button></div>
+ {collection&&<div className="collection-back"><button className="wheel-control" aria-label="Back to collection list" onClick={()=>changeSection(section==='playlist'?'playlists':'albums')}><ArrowLeft size={22}/></button></div>}
  {libError&&<p role="alert">{libError}</p>}
  {wheel||<p className="wheel-empty empty">{libLoading?'Loading your library…':'Nothing to display yet.'}</p>}
- <div className="library-footer">{!groups&&<><button className="wheel-control" disabled={!state.connected||busy||(!items.length&&!collection)} onClick={()=>playCollection(false)}><Play size={17}/> play all</button><button className="wheel-control" disabled={!state.connected||busy||(!items.length&&!collection)} onClick={()=>playCollection(true)}><Shuffle size={17}/> shuffle</button></>}{more&&<button className="text-link" disabled={libLoading} onClick={()=>loadLibrary(section,collection,offset)}>{libLoading?'loading…':'load more'}</button>}</div>
+ {more&&<div className="library-more"><button className="wheel-control" aria-label="Load more items" title="Load more" disabled={libLoading} onClick={()=>loadLibrary(section,collection,offset)}><Ellipsis size={23}/></button></div>}
  </>}
 </>:<div className="settings-flow"><p>Stream Spotify Premium directly in this browser.</p><p className="empty">{state.status}</p>{auth&&!allowed&&<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Grant Spotify library access</button>}{auth?<><button className="link-button" disabled={!state.connected||busy} onClick={()=>send('transfer')}>Play on this browser</button><button className="link-button" onClick={()=>{logout();setResults([]);setSaved([]);setLikes({});setItems([]);setTopTracks([]);setArt(null);setFocusArt(null);refresh()}}>Disconnect Spotify</button></>:<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Connect Spotify</button>}<a className="link-button" href="https://open.spotify.com/" target="_blank" rel="noreferrer">Open Spotify <ExternalLink size={16}/></a><button className="link-button" onClick={refresh}>Refresh status</button></div>}
 </main>
-<PlaybackDock track={track} state={state} position={pos} setPosition={setPos} setDragging={setDragging} busy={busy} allowed={allowed} liked={!!likes[track?.uri]} saving={!!saving[track?.uri]} onLike={save} send={send}/>
+<PlaybackDock track={track} state={state} position={pos} setPosition={setPos} setDragging={setDragging} busy={busy} allowed={allowed} liked={!!likes[track?.uri]} saving={!!saving[track?.uri]} onLike={save} send={send} onStart={()=>activateItem(focusArt?.key===wheelKey&&focusArt.item?focusArt.item:wheelItems[0])} canStart={!!wheelItems.length&&!groups}/>
 </div>}
 
 createRoot(document.getElementById('root')).render(<App/>);
