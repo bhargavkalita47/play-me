@@ -398,3 +398,29 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{position:relative;isolation:isolate;transform:none;background:#171a20;overflow:visible}
 .wheel-mode .wheel-art:after,.home-mode .home-wheel .wheel-art:after{content:"";position:absolute;inset:0;background:rgba(0,0,0,var(--cover-shade,0));pointer-events:none;border-radius:inherit}
 .wheel-art-round img{border-radius:50%}
+
+/* Larger artwork, full-bleed now playing, and controls in a single overlay. */
+.home-mode .home-wheel .media-wheel{width:min(100%,1200px)}
+.browse-panorama{display:contents}
+.immersive-player{position:fixed;inset:0;z-index:30;overflow:hidden;background:#10131a;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;animation:immersive-enter 480ms cubic-bezier(.2,.75,.2,1) both}
+.immersive-backdrop{position:absolute;inset:-7%;width:114%;height:114%;object-fit:cover;filter:blur(42px) brightness(.65);z-index:-2;pointer-events:none}
+.immersive-player .immersive-cover{position:absolute;inset:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;background:transparent;z-index:-1}
+.immersive-player .immersive-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.immersive-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#040609a0 0%,transparent 22%,transparent 46%,#04060975 66%,#040609ec 100%)}
+.immersive-header{position:relative;display:flex;align-items:center;gap:16px;padding:calc(14px + env(safe-area-inset-top)) clamp(18px,4vw,42px) 12px;z-index:1}
+.immersive-header span{font-size:clamp(22px,3vw,34px);font-weight:300;letter-spacing:-.025em}
+.immersive-bottom{position:relative;z-index:1;width:min(100%,760px);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:0 clamp(18px,5vw,42px) calc(12px + env(safe-area-inset-bottom))}
+.immersive-info{display:flex;flex-direction:column;gap:14px;text-align:center}
+.immersive-copy{min-width:0}.immersive-copy h1{font-size:clamp(23px,4.2vw,48px);font-weight:400;line-height:1.08;letter-spacing:-.03em;margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.immersive-copy p{font-size:clamp(14px,2vw,21px);margin:7px 0 0;color:#ffffffc7}.immersive-copy small{display:block;margin-top:5px;color:#ffffffa0}
+.immersive-extra{display:flex;align-items:center;justify-content:center;gap:clamp(20px,6vw,42px)}
+.unified-app .immersive-player .player-dock.immersive-dock{position:relative;inset:auto;width:100%;margin:0;padding:0;background:transparent;animation:none}
+.unified-app .immersive-player .immersive-dock:before{display:none}
+.immersive-dock .playback{max-width:660px}.immersive-dock .seek{font-size:12px}.immersive-dock .transport{gap:clamp(18px,5vw,42px)}
+.dock-expand{position:absolute;right:var(--gutter);top:0;display:grid;place-items:center;width:30px;height:26px;color:#ffffff94}
+@keyframes immersive-enter{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+@media(min-width:850px){.immersive-player .immersive-cover img{object-fit:contain}}
+@media(max-height:500px){.immersive-bottom,.immersive-info{gap:3px}.immersive-copy h1{font-size:20px}.immersive-copy p{margin-top:2px}.immersive-extra{gap:17px}.immersive-bottom{padding-bottom:calc(4px + env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.immersive-player{animation:none}}
+
+.home-mode .immersive-dock-spacer,.wheel-mode .immersive-dock-spacer{flex:none;height:calc(81px + env(safe-area-inset-bottom))}
