@@ -1,5 +1,5 @@
 import React,{useRef} from 'react';
-import {Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Disc3,Heart} from 'lucide-react';
+import {Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Heart} from 'lucide-react';
 
 export function formatTime(ms=0){
   const seconds=Math.max(0,Math.floor((Number(ms)||0)/1000));
@@ -29,7 +29,7 @@ export function MediaRange({label,max,value,disabled,onChange,onCommit,onGesture
     onBlur={e=>{if(gesture.current==='key')commit(e.currentTarget)}}
     onChange={e=>{const n=Number(e.currentTarget.value);onChange(n);if(!gesture.current)onCommit(n)}}/>;
 }
-export function PlaybackDock({track,state,position,setPosition,setDragging,busy,allowed,liked,saving,onLike,send}){
+export function PlaybackDock({track,state,position,setPosition,setDragging,busy,allowed,liked,saving,onLike,send,onStart,canStart=false}){
   const enabled=state.connected&&!busy;
   const duration=track?.duration||0;
   const repeat=state.repeat||'off';
@@ -37,19 +37,14 @@ export function PlaybackDock({track,state,position,setPosition,setDragging,busy,
   return <div className="player-dock" role="region" aria-label="Music playback controls" aria-busy={busy}>
     <span className="sr-only" role="status">{busy?'Updating playback controls':''}</span>
     <section className="module playback">
-      <div className="now">
-        <div className="thumb large">{track?.image?<img src={track.image} alt="Album artwork"/>:<Disc3 size={30} aria-hidden="true"/>}</div>
-        <div className="track-text"><div className="small-heading">Now playing</div><h1>{track?<a href={track.url||'https://open.spotify.com/track/'+track.uri.split(':').pop()} target="_blank" rel="noreferrer">{track.name}</a>:'No track loaded'}</h1><p>{track?.artist||'Connect your Spotify player'}</p></div>
-        <button type="button" className="favorite" onClick={()=>onLike(track)} disabled={!track||!allowed||saving} aria-label={liked?'Remove from liked songs':'Add to liked songs'} aria-pressed={!!liked}><Heart fill={liked?'currentColor':'none'} aria-hidden="true"/></button>
-      </div>
-      <div className="seek"><span>{formatTime(position)}</span>
+      <div className="seek"><span className="seek-time">{track?formatTime(position):""}</span>
         <MediaRange label="Playback position" max={duration} value={position} disabled={!state.connected||!duration} onChange={setPosition} onGesture={setDragging} onCommit={async n=>{setPosition(n);if(!await send('seek',n))setPosition(state.position||0)}} onCancel={()=>setPosition(state.position||0)} valueText={formatTime(position)+' of '+formatTime(duration)}/>
-        <span>{formatTime(duration)}</span>
+        <span className="seek-time">{track?formatTime(duration):""}</span>
       </div>
-      <div className="transport">
+      <div className="transport transport-revamp">
         {button(Shuffle,state.shuffle?'Turn shuffle off':'Turn shuffle on','shuffle',!state.shuffle,!!state.shuffle)}
         {button(SkipBack,'Previous track','previous')}
-        {button(state.playing?Pause:Play,state.playing?'Pause':'Play','toggle',undefined,undefined,true)}
+        <ControlButton icon={state.playing?Pause:Play} label={state.playing?'Pause':'Play'} disabled={!enabled||(!track&&!canStart)} primary onClick={()=>track?send('toggle'):onStart?.()}/>
         {button(SkipForward,'Next track','next')}
         {button(repeat==='track'?Repeat1:Repeat,'Repeat: '+(repeat==='context'?'all tracks':repeat==='track'?'one track':'off'),'repeat',repeat==='off'?'context':repeat==='context'?'track':'off',repeat!=='off')}
       </div>
