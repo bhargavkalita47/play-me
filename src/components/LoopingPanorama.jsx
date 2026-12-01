@@ -58,27 +58,14 @@ export function fractionalLayout(position,widths,scale,gap,pad,copies=COPIES){
     emphasis:v.emphasis+(b[j].emphasis-v.emphasis)*f
   }));
 }
-// Convert pointer travel to a continuous index using each title's measured
-// width. Carry leftover travel across any number of sections in either direction.
-export function advancePosition(position,pixels,widths,gap){
-  const n=widths.length;
-  if(!n||!Number.isFinite(position)||!Number.isFinite(pixels))return position;
-  const span=i=>Math.max(70,widths[mod(i,n)]+gap);
-  const cycle=widths.reduce((sum,_,i)=>sum+span(i),0);
-  const laps=Math.trunc(pixels/cycle);
-  position+=laps*n;pixels-=laps*cycle;
-  while(Math.abs(pixels)>1e-7){
-    if(pixels>0){
-      const i=Math.floor(position),length=span(i),remaining=(i+1-position)*length;
-      if(pixels<remaining){position+=pixels/length;break}
-      position=i+1;pixels-=remaining;
-    }else{
-      const i=Math.ceil(position)-1,length=span(i),remaining=(position-i)*length;
-      if(-pixels<remaining){position+=pixels/length;break}
-      position=i;pixels+=remaining;
-    }
-  }
-  return position;
+// Each pivot uses the same physical gesture distance, regardless of the
+// measured text width. Widths still determine actual label geometry.
+export function gestureStride(largeFontSize){
+  return Math.max(145,Math.min(240,largeFontSize*2.3));
+}
+export function advancePosition(position,pixels,stride){
+  if(!Number.isFinite(position)||!Number.isFinite(pixels)||!Number.isFinite(stride)||stride<=0)return position;
+  return position+pixels/stride;
 }
 export default function LoopingPanorama({items,activeId,onNavigate}){
   const n=items.length;
@@ -137,9 +124,17 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     const style=getComputedStyle(el),large=parseFloat(getComputedStyle(probes.current[0]).fontSize);
     const small=parseFloat(getComputedStyle(el.querySelector('.loop-small-probe')).fontSize);
     if(!large||!small)return;
-    metrics.current={widths:probes.current.slice(0,n).map(p=>p.getBoundingClientRect().width),scale:small/large,gap:parseFloat(style.columnGap)||12,pad:parseFloat(style.paddingLeft)||0};
-    if(drag.current?.moved||coasting.current){renderPosition(position.current)}
-    else snap(target.current,true);
+    const next={widths:probes.current.slice(0,n).map(p=>p.getBoundingClientRect().width),scale:small/large,gap:parseFloat(style.columnGap)||12,pad:parseFloat(style.paddingLeft)||0,stride:gestureStride(large)};
+    const old=metrics.current;
+    // Content changes and scrollbar appearance can trigger ResizeObserver.
+    // Ignore them unless actual title geometry changed. Never cancel a
+    // running transition or reset a fractional gesture on remeasurement.
+    const same=old&&['scale','gap','pad','stride'].every(k=>Math.abs(old[k]-next[k])<.01)&&next.widths.every((w,i)=>Math.abs(w-old.widths[i])<.1);
+    if(!same){
+      metrics.current=next;
+      if(old)renderPosition(position.current);
+      else snap(target.current,true);
+    }
     el.dataset.ready='true';
   }
   function animate(index){
@@ -170,7 +165,7 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
       const step=momentumStep(velocity,dt);
       velocity=step.velocity;
       const m=metrics.current;
-      rebaseDrag(advancePosition(position.current,step.travel,m.widths,m.gap));
+      rebaseDrag(advancePosition(position.current,step.travel,m.stride));
       if(Math.abs(velocity)>STOP_SPEED&&now-started<2600){
         raf.current=requestAnimationFrame(frame);
       }else{
@@ -236,7 +231,7 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
       const now=performance.now();
       g.samples.push({x:e.clientX,t:now});
       g.samples=g.samples.filter(sample=>now-sample.t<=SAMPLE_WINDOW);
-      if(travel)rebaseDrag(advancePosition(position.current,travel,m.widths,m.gap));
+      if(travel)rebaseDrag(advancePosition(position.current,travel,m.stride));
     }
   }
   function end(e,cancel=false){
@@ -249,7 +244,7 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     suppress.current=Date.now()+350;
     const m=metrics.current,now=performance.now();
     if(!cancel&&e.clientX!==g.lastX){
-      rebaseDrag(advancePosition(position.current,g.lastX-e.clientX,m.widths,m.gap));
+      rebaseDrag(advancePosition(position.current,g.lastX-e.clientX,m.stride));
       g.samples.push({x:e.clientX,t:now});
     }
     if(cancel){
