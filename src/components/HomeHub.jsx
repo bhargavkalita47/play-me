@@ -16,9 +16,10 @@ function Rail({items,onActivate,onFocus,label,round=false}){
  return <MediaWheel embedded items={items} label={label} round={round}
    onFocus={onFocus} onActivate={t=>onActivate(t,items)}/>;
 }
-export function HomeHub({data,loading,errors,allowed,authenticated,request,onSection,onArtwork,onJump,onOpen,onActivate,onConnect,onRetry,onExplore}){
+export function HomeHub({data,loading,errors,allowed,authenticated,request,onSection,onArtwork,onJump,onOpen,onActivate,onConnect,onRetry,onExplore,onScrollDirection}){
  const root=useRef(null),sections=useRef([]),frame=useRef(0),motion=useRef(0),settleTimer=useRef(0),program=useRef(false),last=useRef(-1),callbacks=useRef({});
- callbacks.current={onSection,onArtwork};
+ callbacks.current={onSection,onArtwork,onScrollDirection};
+ const scrollAnchor=useRef(0);
  const ids=HOME_SECTIONS.map(([id])=>id);
  const top=data.top||[],recent=unique(data.recent||[]),artists=data.artists||[],albums=data.albums||[],playlists=data.playlists||[],liked=data.liked||[];
  const mixes=playlists.filter(t=>/\b(mix|radio|daily mix|on repeat|repeat rewind|discover weekly|release radar)\b/i.test(t.name));
@@ -58,8 +59,9 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
    stop();
    const from=el.scrollTop,to=index*el.clientHeight;
    if(immediate||window.matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<2){
-      el.scrollTop=to;paint();publish(index);return;
+      el.scrollTop=to;scrollAnchor.current=el.scrollTop;paint();publish(index);return;
    }
+   callbacks.current.onScrollDirection?.(to>from?'down':'up');
    program.current=true;el.style.scrollSnapType='none';
    // Preserve the current position even for a distant navigation jump.
    // Scale the travel duration moderately with distance.
@@ -68,21 +70,38 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
    function tick(now){
      if(start===undefined)start=now;
      const t=clamp((now-start)/duration,0,1);
-     el.scrollTop=startPos+(to-startPos)*metroEase(t);paint();
+     el.scrollTop=startPos+(to-startPos)*metroEase(t);scrollAnchor.current=el.scrollTop;paint();
      if(t<1)motion.current=requestAnimationFrame(tick);
-     else{motion.current=0;el.scrollTop=to;program.current=false;el.style.scrollSnapType='';paint();publish(index)}
+     else{motion.current=0;el.scrollTop=to;scrollAnchor.current=el.scrollTop;program.current=false;el.style.scrollSnapType='';paint();publish(index)}
    }
    motion.current=requestAnimationFrame(tick);
  }
  useLayoutEffect(()=>{
    const el=root.current;if(!el)return;
-   const scroll=()=>{if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;paint()})};
+   const scroll=()=>{
+     const y=el.scrollTop,delta=y-scrollAnchor.current;
+     if(program.current){scrollAnchor.current=y}
+     else if(Math.abs(delta)>=6){
+       scrollAnchor.current=y;callbacks.current.onScrollDirection?.(delta>0?'down':'up');
+     }
+     if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;paint()});
+   };
+   // Also reveal navigation when pulling down at the very top, where
+   // the native scroller cannot emit a scroll event.
+   let touchOrigin=null,revealed=false;
+   const touchStart=e=>{const t=e.touches[0];touchOrigin=t?{x:t.clientX,y:t.clientY}:null;revealed=false};
+   const touchMove=e=>{const t=e.touches[0];if(!t||!touchOrigin||revealed||el.scrollTop>1)return;
+     const dy=t.clientY-touchOrigin.y,dx=t.clientX-touchOrigin.x;
+     if(dy>18&&dy>Math.abs(dx)*1.4){revealed=true;callbacks.current.onScrollDirection?.('up')}
+   };
+   const topWheel=e=>{if(!e.ctrlKey&&el.scrollTop<=1&&e.deltaY<-6&&Math.abs(e.deltaY)>Math.abs(e.deltaX))callbacks.current.onScrollDirection?.('up')};
    const interrupt=()=>{if(program.current)stop()};
    let height=el.clientHeight;
    const resize=new ResizeObserver(()=>{if(el.clientHeight===height)return;height=el.clientHeight;const i=last.current<0?0:last.current;go(ids[i],true)});
    el.addEventListener('scroll',scroll,{passive:true});el.addEventListener('touchstart',interrupt,{passive:true});el.addEventListener('wheel',interrupt,{passive:true});el.addEventListener('pointerdown',interrupt);
+   el.addEventListener('touchstart',touchStart,{passive:true});el.addEventListener('touchmove',touchMove,{passive:true});el.addEventListener('wheel',topWheel,{passive:true});
    resize.observe(el);
-   return()=>{stop();cancelAnimationFrame(frame.current);clearTimeout(settleTimer.current);resize.disconnect();el.removeEventListener('scroll',scroll);el.removeEventListener('touchstart',interrupt);el.removeEventListener('wheel',interrupt);el.removeEventListener('pointerdown',interrupt)};
+   return()=>{el.removeEventListener('touchstart',touchStart);el.removeEventListener('touchmove',touchMove);el.removeEventListener('wheel',topWheel);stop();cancelAnimationFrame(frame.current);clearTimeout(settleTimer.current);resize.disconnect();el.removeEventListener('scroll',scroll);el.removeEventListener('touchstart',interrupt);el.removeEventListener('wheel',interrupt);el.removeEventListener('pointerdown',interrupt)};
  },[]);
  const initialized=useRef(false);
  useLayoutEffect(()=>{go(request?.id||'all',!initialized.current);initialized.current=true},[request?.seq]);

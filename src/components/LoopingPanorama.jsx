@@ -85,11 +85,12 @@ export function advancePosition(position,pixels,stride){
   if(!Number.isFinite(position)||!Number.isFinite(pixels)||!Number.isFinite(stride)||stride<=0)return position;
   return position+pixels/stride;
 }
-export default function LoopingPanorama({items,activeId,onNavigate}){
+export default function LoopingPanorama({items,activeId,onNavigate,compact=false}){
   const n=items.length;
   const root=useRef(null),nodes=useRef([]),probes=useRef([]);
   const metrics=useRef(null),visual=useRef(null),target=useRef(middle(items.findIndex(([id])=>id===activeId),n));
   const position=useRef(target.current);
+  const compactMix=useRef(compact?1:0),morphFrame=useRef(0);
   const raf=useRef(0),coasting=useRef(false),pending=useRef(null),drag=useRef(null),suppress=useRef(0),wheel=useRef({at:0,sum:0});
   const activeRef=useRef(activeId),navigateRef=useRef(onNavigate);
   activeRef.current=activeId;navigateRef.current=onNavigate;
@@ -103,13 +104,21 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
       el.style.width=Math.max(1,metrics.current.widths[mod(i,n)]*v.scale)+'px';
       const label=el.firstElementChild;
       label.style.transform='scale('+v.scale+')';
-      const gray=Math.round(136+119*v.emphasis);
+      const gray=Math.round((136+119*v.emphasis)*(1-compactMix.current)+(150+80*v.emphasis)*compactMix.current);
       el.style.color='rgb('+gray+','+gray+','+gray+')';
     });
   }
   function layout(index){
     const m=metrics.current;
-    return fractionalLayout(index,m.widths,m.scale,m.gap,m.pad);
+    const full=fractionalLayout(index,m.widths,m.scale,m.gap,m.pad),mix=compactMix.current;
+    if(mix<=0)return full;
+    const small=m.scale*.76;
+    const flat=fractionalLayout(index,m.widths.map(w=>w*small),1,m.gap*.9,m.pad);
+    return full.map((v,i)=>({
+      x:v.x+(flat[i].x-v.x)*mix,
+      scale:v.scale+(small-v.scale)*mix,
+      emphasis:v.emphasis
+    }));
   }
   function renderPosition(index){
     position.current=index;
@@ -230,6 +239,24 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     pending.current=null;
     if(next!==target.current||Math.abs(position.current-next)>1e-5)animate(next);
   },[activeId]);
+  useLayoutEffect(()=>{
+    cancelAnimationFrame(morphFrame.current);
+    const from=compactMix.current,to=compact?1:0;
+    if(Math.abs(from-to)<.001)return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      compactMix.current=to;if(metrics.current)renderPosition(position.current);return;
+    }
+    let start;
+    function tick(now){
+      if(start===undefined)start=now;
+      const t=Math.min(1,(now-start)/300),eased=t*t*(3-2*t);
+      compactMix.current=from+(to-from)*eased;
+      if(metrics.current)renderPosition(position.current);
+      if(t<1)morphFrame.current=requestAnimationFrame(tick);
+    }
+    morphFrame.current=requestAnimationFrame(tick);
+    return()=>cancelAnimationFrame(morphFrame.current);
+  },[compact]);
   function down(e){
     if(e.pointerType==='mouse'&&e.button!==0)return;
     if(!visual.current)return;

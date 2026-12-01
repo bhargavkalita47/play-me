@@ -43,6 +43,18 @@ function closePlayer(){setPlayerOpen(false);requestAnimationFrame(()=>playerTrig
 useEffect(()=>{if(!playerOpen)return;const key=e=>{if(e.key==='Escape'){e.preventDefault();closePlayer()}else if(e.key==='Tab'){const dialog=document.querySelector('.immersive-player');const nodes=[...(dialog?.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)')||[])];if(nodes.length&&((e.shiftKey&&document.activeElement===nodes[0])||(!e.shiftKey&&document.activeElement===nodes.at(-1)))){e.preventDefault();(e.shiftKey?nodes.at(-1):nodes[0]).focus()}}};document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key)},[playerOpen]);
 const [homeData,setHomeData]=useState({}),[homeLoading,setHomeLoading]=useState({}),[homeErrors,setHomeErrors]=useState({});
 const [homeSection,setHomeSection]=useState('all'),[homeRequest,setHomeRequest]=useState({id:'all',seq:0}),[homeArtwork,setHomeArtwork]=useState(null);
+const [homeNavExpanded,setHomeNavExpanded]=useState(true);
+const homeNavTimer=useRef(0);
+function homeNavDirection(direction){
+ clearTimeout(homeNavTimer.current);
+ if(direction==='down'){setHomeNavExpanded(false);return}
+ setHomeNavExpanded(true);
+ homeNavTimer.current=setTimeout(()=>setHomeNavExpanded(false),2000);
+}
+useEffect(()=>{
+ if(page==='all')homeNavDirection('up');
+ return()=>clearTimeout(homeNavTimer.current);
+},[page]);
 const homeGeneration=useRef(0),homeCache=useRef({}),homeInFlight=useRef(new Map());
 const auth=state.authenticated,allowed=state.libraryAccess,topTracks=homeData.top||[];
 async function fetchHome(kind,force=false){
@@ -135,13 +147,13 @@ function itemActions(t){
  return <><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>activateItem(t)} aria-label={t.uri===track?.uri&&state.playing?'Pause':'Play'}>{t.uri===track?.uri&&state.playing?<Pause size={20} fill="currentColor"/>:<Play size={20} fill="currentColor"/>}</button><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('queue',t.uri)} aria-label="Add to queue"><Plus size={21}/></button><button className="wheel-control" disabled={!allowed||saving[t.uri]} onClick={()=>save(t)} aria-label={likes[t.uri]?'Remove from liked songs':'Like song'}><Heart size={20} fill={likes[t.uri]?'currentColor':'none'}/></button>{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={17}/></a>}</>;
 }
 const wheel=page!=='all'&&wheelItems.length>0?<MediaWheel key={wheelKey} items={wheelItems} ranked={page==='all'||(page==='library'&&section==='top')} activeUri={track?.uri} playing={state.playing} label={page==='all'?'Most played songs':activeNav} onFocus={t=>setFocusArt({key:wheelKey,image:t?.image||null,item:t})} onActivate={openFocused} renderActions={itemActions}/>:null;
-return <div className={"app unified-app "+(page==='all'?"home-mode":wheel?"wheel-mode":"")}>
+return <div className={"app unified-app "+(page==='all'?"home-mode "+(homeNavExpanded?"home-nav-expanded":"home-nav-compact"):wheel?"wheel-mode":"")}>
 <div className="ambient-world" aria-hidden="true">{ambient&&<img key={ambient} src={ambient} alt=""/>}</div>
 <header className="system-bar minimal-header" inert={playerOpen||undefined}><span className="sr-only" role="status">{state.status}</span>{!auth&&<button className="system-search" aria-label="Connect Spotify" onClick={()=>login().catch(e=>setError(e.message))}><LogIn size={21}/></button>}<button className="system-search" aria-label="Search music" onClick={()=>navigate('search')}><Search size={22} strokeWidth={1.6}/></button></header>
-<div className="browse-panorama" inert={playerOpen||undefined}><LoopingPanorama items={NAV} activeId={playerOpen?"player":activeNav} onNavigate={navigate}/></div>
+<div className="browse-panorama" inert={playerOpen||undefined}><LoopingPanorama items={NAV} activeId={playerOpen?"player":activeNav} onNavigate={navigate} compact={page==='all'&&!homeNavExpanded}/></div>
 <main inert={playerOpen||undefined} key={page==='all'?'home':wheelKey} className={page==='all'?"unified-content home-content":"section-enter unified-content"}>
 {error&&<div role="alert" className="notice">{error}<button onClick={()=>setError('')}>×</button></div>}
-{page==='all'?<HomeHub data={homeData} loading={homeLoading} errors={homeErrors} allowed={allowed} authenticated={auth} request={homeRequest} onSection={setHomeSection} onArtwork={setHomeArtwork} onJump={jumpHome} onOpen={openLibrary} onActivate={activateHome} onConnect={()=>login().catch(e=>setError(e.message))} onRetry={k=>fetchHome(k,true)} onExplore={explore}/>:page==='queue'?<>
+{page==='all'?<HomeHub data={homeData} loading={homeLoading} errors={homeErrors} allowed={allowed} authenticated={auth} request={homeRequest} onSection={setHomeSection} onArtwork={setHomeArtwork} onScrollDirection={homeNavDirection} onJump={jumpHome} onOpen={openLibrary} onActivate={activateHome} onConnect={()=>login().catch(e=>setError(e.message))} onRetry={k=>fetchHome(k,true)} onExplore={explore}/>:page==='queue'?<>
  {wheel||<p className="wheel-empty empty">Your queue is empty.</p>}
 </>:page==='search'?<>
  <form onSubmit={search} className="search metro-search"><input aria-label="Search Spotify" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search music" autoComplete="off"/><button type="submit" aria-label="Search"><Search size={23}/></button></form>

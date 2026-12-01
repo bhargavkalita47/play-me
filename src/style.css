@@ -482,3 +482,29 @@ button.dock-track{cursor:pointer}
 .home-mode .home-wheel .wheel-focus-text{transform:translateY(calc(-1 * var(--wheel-caption-lift,0px)));gap:5px}
 .home-mode .home-wheel .wheel-focus-text strong{font-size:clamp(16px,2vw,23px);letter-spacing:-.025em;line-height:1.2}
 .home-mode .home-wheel .wheel-focus-text small{font-size:clamp(12px,1.35vw,15px);line-height:1.3}
+
+/* Home navigation has a fixed compact layout slot. The expanded panorama
+   overlays that slot and the panels reserve the extra space internally,
+   keeping scroll-snap page heights unchanged throughout the morph. */
+.home-mode{--home-nav-compact:44px;--home-nav-full:calc(clamp(74px,8vw,126px) + 20px);--home-nav-extra:0px}
+.home-mode.home-nav-expanded{--home-nav-extra:calc(var(--home-nav-full) - var(--home-nav-compact))}
+.home-mode .browse-panorama{display:block;position:relative;height:var(--home-nav-compact);flex:0 0 var(--home-nav-compact);z-index:5;min-width:0}
+.home-mode .browse-panorama .panorama.panorama-loop{position:absolute;top:0;left:calc(-1 * var(--gutter));right:calc(-1 * var(--gutter));width:auto;margin:0;height:calc(var(--home-nav-compact) + var(--home-nav-extra));transition:height 300ms cubic-bezier(.4,0,.6,1)}
+.home-mode .browse-panorama .loop-item{height:100%;bottom:10px}
+.home-mode .browse-panorama .loop-item>span{bottom:0}
+.home-mode .home-panel{box-sizing:border-box;padding-top:calc(clamp(9px,2dvh,22px) + var(--home-nav-extra));transition:padding-top 300ms cubic-bezier(.4,0,.6,1)}
+.home-mode .home-heading h1{font-size:clamp(38px,6.5vw,80px);line-height:1.03}
+@media(max-width:680px){
+ .home-mode{--home-nav-full:calc(clamp(61px,19vw,88px) + 16px)}
+ .home-mode .home-panel{padding-top:calc(9px + var(--home-nav-extra))}
+ .home-mode .home-heading h1{font-size:clamp(34px,10.6vw,54px)}
+}
+@media(max-height:520px){
+ .home-mode{--home-nav-full:72px}
+ .home-mode .browse-panorama .panorama.panorama-loop{--nav-large:54px;--nav-small:19px}
+ .home-mode .home-panel{padding-top:calc(4px + var(--home-nav-extra))}
+ .home-mode .home-heading h1{font-size:clamp(26px,5vw,38px)}
+}
+@media(prefers-reduced-motion:reduce){
+ .home-mode .browse-panorama .panorama.panorama-loop,.home-mode .home-panel{transition:none}
+}
