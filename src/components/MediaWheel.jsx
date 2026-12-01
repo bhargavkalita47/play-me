@@ -8,18 +8,19 @@ import {Music2} from 'lucide-react';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
-export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.52){
+export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
   const a=Math.abs(distance);
-  // Physical, non-intersecting planes moving continuously in camera space.
-  // Depth is a coordinate, never a discrete foreground z-index.
-  const scale=.55+.45*Math.exp(-a*a*1.05);
-  const x=Math.sign(distance)*size*.58*(1-Math.exp(-3.4*a));
-  const z=-size*.42*a;
-  const turn=-Math.sign(distance)*15*Math.tanh(a*2);
-  const perspective=Math.max(1,size*1.4);
+  // Same scale curve and focal clearance as the original vertical wheel,
+  // transposed to X. Compress only after the focal exchange.
+  const scale=.47+.53*Math.exp(-a*a*1.8);
+  const t=clamp((a-.60)/.40,0,1);
+  const compression=size*.16*t*t*(3-2*t);
+  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64)-compression;
+  const limit=Math.max(0,width/2-size*scale/2-3);
+  const x=Math.sign(distance)*Math.min(Math.max(0,travel),limit);
   const opacity=clamp((4-a)/1.2,0,1);
-  const shade=.42*(1-Math.exp(-a*.7));
-  return {x,z,scale,turn,perspective,opacity,shade};
+  const shade=.38*(1-Math.exp(-a*.7));
+  return {x,scale,opacity,shade,depth:Math.round(10000-a*1000)};
 }
 export function wheelVelocity(samples,now){
   const points=samples.filter(s=>now-s.t<=115);
@@ -34,7 +35,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
   const pitch=useRef(118),viewportWidth=useRef(0),artSize=useRef(0);
-  const dragPitch=()=>pitch.current*1.55;
+  const dragPitch=()=>Math.max(1,artSize.current*.806);
   const key=items.map(t=>t.uri).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
@@ -55,12 +56,11 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
       node.style.visibility=visible?'visible':'hidden';
-      // All covers share the same perspective camera. The browser resolves
-      // physical depth, without any midpoint-based layer reassignment.
-      node.style.transform='translate3d('+g.x+'px,0,'+g.z+'px) rotateY('+g.turn+'deg) scale('+g.scale+')';
+      // The same flat translate-and-scale rendering as the vertical wheel.
+      node.style.transform='translate3d('+g.x+'px,0,0) scale('+g.scale+')';
       node.style.setProperty('--cover-shade',String(g.shade));
       node.style.opacity=String(g.opacity);
-      node.style.zIndex='auto';
+      node.style.zIndex=String(g.depth);
       node.style.pointerEvents=visible?'auto':'none';
     });
     root.current?.setAttribute('aria-activedescendant',wheelId+'-item-'+center);
@@ -106,11 +106,10 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.58,el.clientWidth<700?320:420,el.clientHeight*.9));
+      const size=Math.max(1,Math.min(el.clientWidth*.56,el.clientWidth<700?320:420,el.clientHeight*.9));
       viewportWidth.current=el.clientWidth;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
-      el.style.setProperty('--wheel-perspective',Math.max(1,size*1.4)+'px');
-      pitch.current=Math.max(1,size*.52);
+      pitch.current=Math.max(1,size*.86);
       paint(position.current);
     };
     measure();const observer=new ResizeObserver(measure);observer.observe(el);
