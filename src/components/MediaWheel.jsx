@@ -10,23 +10,16 @@ export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.52){
   const a=Math.abs(distance);
-  // At the stacking-order crossover both covers briefly turn and pull
-  // apart. Their projected edges must not intersect at the instant z-order
-  // changes. Outside that handoff they intentionally overlap.
-  const handoff=Math.exp(-Math.pow((a-.5)/.20,4));
-  const scale=.52+.48*Math.exp(-a*a*1.05)-.20*handoff;
-  const turn=-Math.sign(distance)*18*Math.tanh(a*2);
-  const perspective=Math.max(1,size*5);
-  const radians=Math.abs(turn)*Math.PI/180;
-  const half=size*scale/2;
-  const projectedHalf=half*Math.cos(radians)/(1-half*Math.sin(radians)/perspective);
-  const limit=Math.max(0,width/2-projectedHalf-4);
-  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64)+handoff*(projectedHalf+5-pitch*.5);
-  const x=Math.sign(distance)*Math.min(travel,limit);
+  // Physical, non-intersecting planes moving continuously in camera space.
+  // Depth is a coordinate, never a discrete foreground z-index.
+  const scale=.55+.45*Math.exp(-a*a*1.05);
+  const x=Math.sign(distance)*size*.58*(1-Math.exp(-3.4*a));
+  const z=-size*.42*a;
+  const turn=-Math.sign(distance)*15*Math.tanh(a*2);
+  const perspective=Math.max(1,size*1.4);
   const opacity=clamp((4-a)/1.2,0,1);
   const shade=.42*(1-Math.exp(-a*.7));
-  return {x,scale,turn,perspective,opacity,shade,projectedHalf,
-    depth:Math.round(10000-a*1000)};
+  return {x,z,scale,turn,perspective,opacity,shade};
 }
 export function wheelVelocity(samples,now){
   const points=samples.filter(s=>now-s.t<=115);
@@ -62,13 +55,12 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
       node.style.visibility=visible?'visible':'hidden';
-      // Per-cover perspective deliberately avoids preserve-3d on the parent:
-      // each artwork is painted as an independent opaque stacking layer.
-      node.style.transform='translateX('+g.x+'px)';
-      node.style.setProperty('--cover-plane','perspective('+g.perspective+'px) rotateY('+g.turn+'deg) scale('+g.scale+')');
+      // All covers share the same perspective camera. The browser resolves
+      // physical depth, without any midpoint-based layer reassignment.
+      node.style.transform='translate3d('+g.x+'px,0,'+g.z+'px) rotateY('+g.turn+'deg) scale('+g.scale+')';
       node.style.setProperty('--cover-shade',String(g.shade));
       node.style.opacity=String(g.opacity);
-      node.style.zIndex=String(i===center?20000:g.depth);
+      node.style.zIndex='auto';
       node.style.pointerEvents=visible?'auto':'none';
     });
     root.current?.setAttribute('aria-activedescendant',wheelId+'-item-'+center);
@@ -114,9 +106,10 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.67,el.clientWidth<700?320:420,el.clientHeight*.9));
+      const size=Math.max(1,Math.min(el.clientWidth*.58,el.clientWidth<700?320:420,el.clientHeight*.9));
       viewportWidth.current=el.clientWidth;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
+      el.style.setProperty('--wheel-perspective',Math.max(1,size*1.4)+'px');
       pitch.current=Math.max(1,size*.52);
       paint(position.current);
     };
