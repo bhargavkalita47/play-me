@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "dev": "python scripts/prepare_fonts.py && vite --host 127.0.0.1",
+    "build": "python scripts/prepare_fonts.py && vite build",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
