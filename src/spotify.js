@@ -92,7 +92,7 @@ async function boot(){
   const epoch=generation;
   await sdk();
   if(epoch!==generation)return;
-  const p=new window.Spotify.Player({name:'PLAY ME',volume:0.5,getOAuthToken:cb=>{access().then(cb).catch(e=>{status=e.message})}});
+  const p=new window.Spotify.Player({name:'PLAY ME',volume:1,getOAuthToken:cb=>{access().then(cb).catch(e=>{status=e.message})}});
   player=p;
   p.addListener('ready',({device_id})=>{if(player===p){device=device_id;status='ready to stream';emit()}});
   p.addListener('not_ready',()=>{if(player===p){device=null;status='browser player offline';update(null)}});
@@ -120,7 +120,6 @@ async function command({action,value}){
     case 'next':await player.nextTrack();break;
     case 'previous':await player.previousTrack();break;
     case 'seek':{const position=Math.max(0,Math.min(latest?.duration||Infinity,Math.round(Number(value))));await player.seek(position);patch({position});break;}
-    case 'volume':await player.setVolume(Math.min(1,Math.max(0,Number(value)/100)));break;
     case 'shuffle':await web('/me/player/shuffle?state='+Boolean(value)+'&device_id='+encodeURIComponent(device),'PUT');patch({shuffle:!!value});break;
     case 'repeat':if(!['off','context','track'].includes(value))throw new Error('Invalid repeat mode');await web('/me/player/repeat?state='+value+'&device_id='+encodeURIComponent(device),'PUT');patch({repeat_mode:['off','context','track'].indexOf(value)});break;
     case 'context':{
