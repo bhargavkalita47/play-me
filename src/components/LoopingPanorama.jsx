@@ -9,6 +9,25 @@ const nearest=(from,id,n)=>{
   return from+(forward>n/2?forward-n:forward);
 };
 const DURATION=620;
+const FRICTION=0.0026; // exponential decay per millisecond
+const STOP_SPEED=0.055;
+const MAX_SPEED=4.5;
+const SAMPLE_WINDOW=110;
+
+// Estimate release velocity from the most recent pointer movement, not
+// the total gesture. A pause before release should not cause a fling.
+export function releaseVelocity(samples,now){
+  const recent=samples.filter(sample=>now-sample.t<=SAMPLE_WINDOW);
+  if(recent.length<2||now-recent[recent.length-1].t>70)return 0;
+  const first=recent[0],last=recent[recent.length-1];
+  const dt=last.t-first.t;
+  if(dt<12)return 0;
+  return Math.max(-MAX_SPEED,Math.min(MAX_SPEED,(first.x-last.x)/dt));
+}
+export function momentumStep(velocity,dt){
+  const decay=Math.exp(-FRICTION*dt);
+  return {travel:velocity*(1-decay)/FRICTION,velocity:velocity*decay};
+}
 
 // Every visible label has a world position. The active label is anchored to
 // the left edge; the previous label shrinks AND travels off that edge.
@@ -66,10 +85,10 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
   const root=useRef(null),nodes=useRef([]),probes=useRef([]);
   const metrics=useRef(null),visual=useRef(null),target=useRef(middle(items.findIndex(([id])=>id===activeId),n));
   const position=useRef(target.current);
-  const raf=useRef(0),pending=useRef(null),drag=useRef(null),suppress=useRef(0),wheel=useRef({at:0,sum:0});
+  const raf=useRef(0),coasting=useRef(false),pending=useRef(null),drag=useRef(null),suppress=useRef(0),wheel=useRef({at:0,sum:0});
   const activeRef=useRef(activeId),navigateRef=useRef(onNavigate);
   activeRef.current=activeId;navigateRef.current=onNavigate;
-  function stop(){if(raf.current)cancelAnimationFrame(raf.current);raf.current=0}
+  function stop(){if(raf.current)cancelAnimationFrame(raf.current);raf.current=0;coasting.current=false}
   function draw(frame){
     if(!metrics.current)return;
     visual.current=frame;
@@ -96,7 +115,7 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     // whole cycle only changes clone identities, never visible geometry.
     const rebased=middle(Math.floor(index),n)+(index-Math.floor(index));
     const shift=rebased-index;
-    if(Math.abs(shift)>.5)target.current+=Math.round(shift);
+    if(Math.abs(shift)>.5)target.current=nearest(Math.round(rebased),mod(target.current,n),n);
     renderPosition(rebased);
   }
   function accessibility(index,moveFocus=false){
@@ -119,7 +138,8 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     const small=parseFloat(getComputedStyle(el.querySelector('.loop-small-probe')).fontSize);
     if(!large||!small)return;
     metrics.current={widths:probes.current.slice(0,n).map(p=>p.getBoundingClientRect().width),scale:small/large,gap:parseFloat(style.columnGap)||12,pad:parseFloat(style.paddingLeft)||0};
-    snap(target.current,true);
+    if(drag.current?.moved||coasting.current){renderPosition(position.current)}
+    else snap(target.current,true);
     el.dataset.ready='true';
   }
   function animate(index){
@@ -136,6 +156,27 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
       renderPosition(from+(index-from)*p);
       if(t<1)raf.current=requestAnimationFrame(frame);
       else {raf.current=0;snap(index,true)}
+    }
+    raf.current=requestAnimationFrame(frame);
+  }
+  function coast(velocity){
+    if(!metrics.current||window.matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(velocity)<.17){
+      request(Math.round(position.current));return;
+    }
+    stop();coasting.current=true;
+    let previous=performance.now(),started=previous;
+    function frame(now){
+      const dt=Math.max(0,now-previous);previous=now;
+      const step=momentumStep(velocity,dt);
+      velocity=step.velocity;
+      const m=metrics.current;
+      rebaseDrag(advancePosition(position.current,step.travel,m.widths,m.gap));
+      if(Math.abs(velocity)>STOP_SPEED&&now-started<2600){
+        raf.current=requestAnimationFrame(frame);
+      }else{
+        raf.current=0;coasting.current=false;
+        request(Math.round(position.current));
+      }
     }
     raf.current=requestAnimationFrame(frame);
   }
@@ -172,14 +213,16 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
   useLayoutEffect(()=>{
     const logical=items.findIndex(([id])=>id===activeId);
     if(logical<0||!metrics.current)return;
-    const next=pending.current??nearest(target.current,logical,n);
+    const next=pending.current??nearest(Math.round(position.current),logical,n);
     pending.current=null;
     if(next!==target.current||Math.abs(position.current-next)>1e-5)animate(next);
   },[activeId]);
   function down(e){
     if(e.pointerType==='mouse'&&e.button!==0)return;
     if(!visual.current)return;
-    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,moved:false};
+    const interrupted=coasting.current;
+    if(interrupted){stop();pending.current=null}
+    drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,moved:false,interrupted,samples:[{x:e.clientX,t:performance.now()}]};
   }
   function move(e){
     const g=drag.current;if(!g||g.id!==e.pointerId)return;
@@ -190,19 +233,31 @@ export default function LoopingPanorama({items,activeId,onNavigate}){
     if(g.moved){
       const m=metrics.current,travel=g.lastX-e.clientX;
       g.lastX=e.clientX;
+      const now=performance.now();
+      g.samples.push({x:e.clientX,t:now});
+      g.samples=g.samples.filter(sample=>now-sample.t<=SAMPLE_WINDOW);
       if(travel)rebaseDrag(advancePosition(position.current,travel,m.widths,m.gap));
     }
   }
   function end(e,cancel=false){
     const g=drag.current;if(!g||g.id!==e.pointerId)return;
     drag.current=null;
-    if(!g.moved)return;
+    if(!g.moved){
+      if(g.interrupted){suppress.current=Date.now()+350;request(Math.round(position.current))}
+      return;
+    }
     suppress.current=Date.now()+350;
-    const m=metrics.current;
-    if(!cancel&&e.clientX!==g.lastX)rebaseDrag(advancePosition(position.current,g.lastX-e.clientX,m.widths,m.gap));
-    const selected=items.findIndex(([id])=>id===activeRef.current);
-    const destination=cancel?nearest(Math.round(position.current),selected,n):Math.round(position.current);
-    request(destination);
+    const m=metrics.current,now=performance.now();
+    if(!cancel&&e.clientX!==g.lastX){
+      rebaseDrag(advancePosition(position.current,g.lastX-e.clientX,m.widths,m.gap));
+      g.samples.push({x:e.clientX,t:now});
+    }
+    if(cancel){
+      const selected=items.findIndex(([id])=>id===activeRef.current);
+      request(nearest(Math.round(position.current),selected,n));return;
+    }
+    // Only the final resting title changes the page; no API fetch per crossed item.
+    coast(releaseVelocity(g.samples,now));
   }
   return <nav ref={root} className="panorama panorama-loop" aria-label="Main navigation"
     onPointerDown={down} onPointerMove={move} onPointerUp={endPointer=>end(endPointer)} onPointerCancel={e=>end(e,true)}
