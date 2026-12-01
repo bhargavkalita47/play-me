@@ -392,7 +392,7 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .wheel-mode .wheel-art img,.home-mode .home-wheel .wheel-art img{backface-visibility:visible}
 .wheel-art-round img{border-radius:50%}
 
-/* Restore the original flat scale-only wheel; no 3D camera or turns. */
+/* Flat stacking wrappers; each sleeve gets its own projected orbital transform. */
 .wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{perspective:none;transform-style:flat;isolation:isolate;overflow:visible;mask-image:none;-webkit-mask-image:none}
 .wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{transform-style:flat;will-change:auto;backface-visibility:visible}
 .wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{position:relative;isolation:isolate;transform:none;background:#171a20;overflow:visible}
@@ -450,3 +450,35 @@ button.dock-track{cursor:pointer}
 .unified-app:not(.home-mode):not(.wheel-mode){padding-bottom:calc(155px + env(safe-area-inset-bottom))}
 @media(max-width:680px){.unified-app .player-dock:not(.immersive-dock){padding-top:8px;padding-bottom:calc(9px + env(safe-area-inset-bottom))}.dock-thumb{width:36px;height:36px;flex-basis:36px}.dock-track-copy strong{font-size:14px}.dock-track-copy>span{font-size:11px}.player-dock .playback{gap:3px}}
 @media(max-height:500px){.immersive-dock .dock-track-copy strong{font-size:19px}.immersive-dock .dock-track-copy>span{font-size:13px}.immersive-dock .playback{gap:3px}}
+
+
+/* Artwork stage: floating, solid record sleeves with a quiet edge highlight.
+   The continuous orbital transform owns all movement; no CSS layer swaps. */
+.wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{--wheel-art-size:160px}
+.wheel-mode .media-wheel:before,.home-mode .home-wheel .media-wheel:before{
+ content:"";position:absolute;left:50%;top:50%;width:min(100%,calc(var(--wheel-art-size)*2.2));height:calc(var(--wheel-art-size)*1.65);
+ transform:translate(-50%,-50%);background:radial-gradient(ellipse at 50% 42%,#ffffff0a 0%,#ffffff03 39%,transparent 72%);
+ pointer-events:none;z-index:0
+}
+.wheel-mode .media-wheel:after,.home-mode .home-wheel .media-wheel:after{
+ content:"";position:absolute;left:50%;top:calc(50% + var(--wheel-art-size)*.49);
+ width:calc(var(--wheel-art-size)*1.12);height:calc(var(--wheel-art-size)*.24);
+ transform:translate(-50%,-10%);background:radial-gradient(ellipse,#0006 0%,#0002 44%,transparent 72%);pointer-events:none;z-index:0
+}
+.wheel-mode .wheel-item .wheel-art,.wheel-mode .wheel-item[data-centered=true] .wheel-art,
+.home-mode .home-wheel .wheel-item .wheel-art{
+ border-radius:clamp(3px,calc(var(--wheel-art-size)*.027),11px);overflow:hidden;
+ box-shadow:0 2px 5px #0004,0 12px 28px rgba(0,0,0,var(--cover-shadow,.4)),0 26px 54px rgba(0,0,0,calc(var(--cover-shadow,.4)*.55));
+ background:#171a20;isolation:isolate
+}
+.wheel-mode .wheel-item .wheel-art.wheel-art-round,.home-mode .home-wheel .wheel-item .wheel-art.wheel-art-round{border-radius:50%}
+.wheel-mode .wheel-art img,.home-mode .home-wheel .wheel-art img{
+ display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;filter:saturate(var(--cover-saturation,1))
+}
+.wheel-mode .wheel-art:after,.home-mode .home-wheel .wheel-art:after{
+ background:linear-gradient(145deg,#ffffff0c,transparent 36%),rgba(0,0,0,var(--cover-shade,0));
+ box-shadow:inset 0 0 0 1px #ffffff18,inset 0 1px 0 #ffffff26,inset 0 -1px 0 #0003
+}
+.home-mode .home-wheel .wheel-focus-text{transform:translateY(calc(-1 * var(--wheel-caption-lift,0px)));gap:5px}
+.home-mode .home-wheel .wheel-focus-text strong{font-size:clamp(16px,2vw,23px);letter-spacing:-.025em;line-height:1.2}
+.home-mode .home-wheel .wheel-focus-text small{font-size:clamp(12px,1.35vw,15px);line-height:1.3}
