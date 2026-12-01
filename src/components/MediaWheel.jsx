@@ -22,20 +22,15 @@ function layerCurve(x,knots,values){
     +(-2*t*t*t+3*t*t)*values[i+1]+(t*t*t-t*t)*h*slope(i+1);
 }
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
-  const a=Math.abs(distance);
-  const knots=[0,.5,1,2,3,4];
-  const scale=layerCurve(a,knots,[1,.86,.84,.70,.58,.46]);
-  // Reserve distinct exposed edges for all three rear covers. Fit the
-  // stack as a whole rather than clamping every cover to the same edge.
-  const available=Math.min(1.85,Math.max(1.05,(width/2-3)/size));
-  const edge1=.91+(available-1.05)*.30;
-  const edge2=edge1+(available-edge1)*.50;
-  const edge3=available;
-  const offset=layerCurve(a,knots,[0,.46,edge1-.42,edge2-.35,edge3-.29,edge3-.23]);
+  const a=Math.abs(distance),knots=[0,.5,1,2,3,4];
+  const available=Math.min(1.85,(width/2-3)/size);
+  const s1=.66+.18*clamp((available-.86)/.50,0,1);
+  const half=s1+.04,s2=s1-.13,s3=s1-.24,s4=s1-.34;
+  const scale=layerCurve(a,knots,[1,half,s1,s2,s3,s4]);
+  const edge1=.5+(available-.5)*.54,edge2=.5+(available-.5)*.78;
+  const offset=layerCurve(a,knots,[0,half/2+.018,edge1-s1/2,edge2-s2/2,available-s3/2,available-s4/2]);
   const limit=Math.max(0,width/2-size*scale/2-3);
   const x=Math.sign(distance)*Math.min(size*offset,limit);
-  // Keep both exchanging foreground covers opaque. Only rear layers
-  // become translucent, and the fourth fades out completely.
   const opacity=layerCurve(a,[0,.6,1,2,3,4],[1,1,.72,.45,.24,0]);
   const shade=layerCurve(a,knots,[0,.06,.12,.22,.32,.42]);
   return {x,scale,opacity,shade,depth:Math.round(10000-a*1000)};
@@ -125,7 +120,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.44,el.clientWidth<700?320:420,el.clientHeight*.9));
+      const size=Math.max(1,Math.min(el.clientWidth*.55,el.clientWidth<700?400:560,el.clientHeight*.9));
       viewportWidth.current=el.clientWidth;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
       pitch.current=Math.max(1,size*.86);
