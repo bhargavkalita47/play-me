@@ -79,7 +79,8 @@ async function boot(){
     if(!code||!pending||pending.state!==params.get('state')||Date.now()-pending.created>600000)throw new Error('Authorization request expired or invalid. Sign in again.');
     store(await exchange({grant_type:'authorization_code',code,redirect_uri:REDIRECT,code_verifier:pending.verifier}));
   }
-  if(!tokens)return;
+  if(!tokens){emit();return;}
+  emit();
   status='connecting browser audio';
   const epoch=generation;
   await sdk();
@@ -95,7 +96,7 @@ async function boot(){
   if(!ok)throw new Error('Spotify could not connect this browser.');
 }
 async function ready(){
-  if(!init)init=boot().catch(e=>{status=e.message;});
+  if(!init)init=boot().catch(e=>{status=e.message;emit();});
   await init;
 }
 export async function activateAudio(){
@@ -174,7 +175,7 @@ export async function api(path,options){
   if(path==='save'){
     const {uri,saved}=JSON.parse(options.body);
     if(!/^spotify:track:[A-Za-z0-9]{22}$/.test(uri))throw new Error('Invalid track');
-    await web('/me/library?'+new URLSearchParams({uris}),saved?'PUT':'DELETE');
+    await web('/me/library?'+new URLSearchParams({uris:uri}),saved?'PUT':'DELETE');
     return {ok:true};
   }
   throw new Error('Unknown request');
