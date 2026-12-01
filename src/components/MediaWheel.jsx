@@ -14,14 +14,19 @@ export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
   const a=Math.abs(distance),angle=Math.atan(distance*1.65);
   const front=Math.cos(angle),recession=1-front;
   const radius=.82*Math.max(0,Math.min(size*1.38,width/2-size*.13));
-  const x=radius*Math.sin(angle);
-  const scale=1/(1+1.95*recession);
-  const y=-size*.29*recession;
-  const turn=24*Math.sin(angle);
+  const scale=1/(1+1.75*recession);
+  // Spread the outer silhouettes progressively instead of compressing
+  // all rear covers into one edge. Keep the existing close front spacing.
+  const fan=clamp((a-1)/2,0,1);
+  const spread=size*.09*fan*fan*(3-2*fan);
+  const limit=Math.max(0,width/2-4-size*scale*.48);
+  const x=Math.sign(distance)*Math.min(limit,Math.abs(radius*Math.sin(angle))+spread);
+  const y=-size*(.26*recession+.035*Math.max(0,a-1));
+  const turn=29*Math.sin(angle);
   const fade=clamp((4-a)/.8,0,1);
   const opacity=fade*fade*(3-2*fade);
-  const shade=.66*recession;
-  return {x,y,turn,scale,opacity,shade,depth:Math.round(10000-a*1000)};
+  const shade=.47*recession+.12*clamp((a-1)/2,0,1);
+  return {x,y,turn,scale,opacity,shade,recession,depth:Math.round(10000-a*1000)};
 }
 export function wheelVelocity(samples,now){
   const points=samples.filter(s=>now-s.t<=115);
@@ -84,6 +89,9 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       // Project the shared arc and turn each cover tangentially to it.
       node.style.transform='translate3d('+g.x+'px,'+g.y+'px,0) perspective(1200px) scale('+g.scale+') rotateY('+g.turn+'deg)';
       node.style.setProperty('--cover-shade',String(g.shade));
+      node.style.setProperty('--cover-recession',String(g.recession));
+      node.style.setProperty('--cover-saturation',String(1-.22*g.recession));
+      node.style.setProperty('--cover-shadow',String(.40-.18*g.recession));
       node.style.opacity=String(g.opacity);
       node.style.zIndex=String(g.depth);
       node.style.pointerEvents=visible?'auto':'none';
@@ -134,6 +142,9 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       const size=Math.max(1,Math.min(el.clientWidth*.55,el.clientWidth<700?400:560,el.clientHeight*.9));
       viewportWidth.current=el.clientWidth;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
+      // Keep the caption visually attached to the cover without changing
+      // the measured flex height or creating a ResizeObserver feedback loop.
+      el.parentElement?.style.setProperty('--wheel-caption-lift',Math.max(0,(el.clientHeight-size)/2-22)+'px');
       pitch.current=Math.max(1,size*.86);
       paint(position.current);
     };
