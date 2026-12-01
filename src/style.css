@@ -82,7 +82,7 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .metro-search{display:flex;align-items:center;border:2px solid #aaa;margin:0 0 28px;width:min(100%,600px);height:46px}
 .metro-search:focus-within{border-color:var(--accent)}.metro-search input{flex:1;min-width:0;background:transparent;border:0;padding:9px 12px;font-size:20px;outline:none}.metro-search input:focus-visible{outline:none}.metro-search input::placeholder{color:#999}
 .metro-search button{padding:8px 13px;display:grid;place-items:center}
-.player-dock{position:fixed;z-index:20;left:0;right:0;bottom:0;background:#161616;display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,20%);align-items:center;gap:24px;padding:12px var(--gutter) calc(12px + env(safe-area-inset-bottom));animation:dock-enter 280ms var(--ease-metro) both}
+.player-dock{position:fixed;z-index:20;left:0;right:0;bottom:0;background:#161616;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:0;padding:12px var(--gutter) calc(12px + env(safe-area-inset-bottom));animation:dock-enter 280ms var(--ease-metro) both}
 .playback{display:grid;grid-template-columns:minmax(140px,.8fr) minmax(190px,1fr);column-gap:26px;align-items:center}
 .now{display:flex;align-items:center;gap:12px;grid-row:span 2;min-width:0}.thumb.large{width:66px;height:66px}
 .now .small-heading{font-size:10px;margin-bottom:4px}.now h1{font-size:clamp(19px,2.2vw,29px);font-weight:300;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.now p{margin:2px 0 0;color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -107,7 +107,7 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 @keyframes dock-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:1000px){.hub-feed{grid-template-columns:minmax(0,1fr)}.hub-current{max-width:350px}.history-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.layout{gap:28px}.now-screen{grid-template-columns:minmax(0,1fr)}.now-detail{padding:0}.player-dock{gap:14px}.playback{column-gap:14px}}
 @media(max-width:680px){
- :root{--gutter:20px;--dock:178px}
+ :root{--gutter:20px;--dock:146px}
  .app{padding-top:12px}.system-bar{gap:8px}.connection>span{max-width:115px}
  .panorama.panorama-loop{--nav-small:23px;--nav-large:clamp(61px,19vw,88px);column-gap:12px;height:calc(var(--nav-large) + 27px);margin-bottom:16px}
  .layout{display:block}.music-hub{display:block}.hub-menu{gap:10px;margin-bottom:30px}.hub-menu button{font-size:32px}.hub-feed{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}.metro-heading{font-size:32px;margin-bottom:14px}.hub-current{max-width:none}.now-tile{max-width:340px}
@@ -230,3 +230,8 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
  .wheel-mode .controls{margin-top:1px}
  .wheel-mode .library-footer{min-height:26px;margin:0}
 }
+
+/* Device volume is the only volume control. Give the artwork wheel the freed space. */
+.player-dock{grid-template-columns:minmax(0,1fr);gap:0}
+.player-dock .playback{width:100%;max-width:1100px;margin-inline:auto}
+@media(max-width:680px){.player-dock .playback{max-width:none}.wheel-mode .player-dock{padding-bottom:calc(8px + env(safe-area-inset-bottom))}}
