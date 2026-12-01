@@ -8,13 +8,16 @@ import {metroEase} from '../motion.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
-export function wheelGeometry(distance,pitch){
+export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.52){
   const a=Math.abs(distance);
-  // Compress the entire stack so adjacent covers sit behind the focal cover.
-  const x=Math.sign(distance)*pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
-  return {x,
-    scale:.52+.48*Math.exp(-a*a*.85),
-    opacity:Math.exp(-a*a*.28),
+  const scale=.52+.48*Math.exp(-a*a*.85);
+  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64);
+  // Keep the entire scaled square within the actual viewport, including
+  // while two covers exchange focus. Never clip a partially visible cover.
+  const limit=Math.max(0,width/2-size*scale/2-3);
+  const x=Math.sign(distance)*Math.min(travel,limit);
+  const fade=clamp((4-a)/.8,0,1);
+  return {x,scale,opacity:Math.exp(-a*a*.28)*fade,
     depth:Math.round(1000-a*100)};
 }
 export function wheelVelocity(samples,now){
@@ -44,19 +47,15 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const p=position.current,total=period(count),center=slotAt(p);
     nodes.current.slice(0,total).forEach((node,i)=>{
       if(!node)return;
-      const distance=circularDistance(i,p,total),g=wheelGeometry(distance,pitch.current);
-      const visible=Math.abs(distance)<4.2;
+      const distance=circularDistance(i,p,total),g=wheelGeometry(distance,pitch.current,viewportWidth.current,artSize.current);
+      const visible=g.opacity>0;
       node.setAttribute('aria-hidden',i===center?'false':'true');
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
       node.style.visibility=visible?'visible':'hidden';
       node.style.transform='translate3d('+g.x+'px,0,0) scale('+g.scale+')';
-      // Fade complete covers as they leave the viewport, instead of applying
-      // a mask that erases the edges of a cover entering focus.
-      const width=viewportWidth.current;
-      const edge=Math.max(0,Math.min(1,(width/2+artSize.current*g.scale/2-Math.abs(g.x))/Math.max(1,artSize.current*.25)));
-      node.style.opacity=String(g.opacity*edge);
-      node.style.zIndex=String(g.depth);
+      node.style.opacity=String(g.opacity);
+      node.style.zIndex=String(i===center?2000:g.depth);
       node.style.pointerEvents=visible?'auto':'none';
     });
     root.current?.setAttribute('aria-activedescendant',wheelId+'-item-'+center);
