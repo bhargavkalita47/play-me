@@ -5,6 +5,7 @@ import './style.css';
 import {PlaybackDock} from './components/PlaybackDock.jsx';
 import LoopingPanorama from './components/LoopingPanorama.jsx';
 import {MediaWheel} from './components/MediaWheel.jsx';
+import {HomeHub,HOME_SECTIONS} from './components/HomeHub.jsx';
 import {api,login,logout,activateAudio,subscribe,reconcile} from './spotify.js';
 const initial={connected:false,status:'initializing Spotify',track:null,queue:[],position:0,playing:false};
 function Artwork({track,className=''}) {
@@ -16,7 +17,8 @@ function NowPlaying({track,state,navigate,liked,allowed,saving,onLike}){
    <div className="now-detail"><h1>{track?.name||'Nothing playing'}</h1><p className="artist-name">{track?.artist||'Choose a song from your collection.'}</p>{track?.album&&<p className="album-name">{track.album}</p>}{track&&<button className="wheel-control" aria-label={liked?"Remove from liked songs":"Like song"} disabled={!allowed||saving} onClick={()=>onLike(track)}><Heart size={23} fill={liked?"currentColor":"none"}/></button>}</div>
  </section>
 }
-const NAV=[['all','all'],['top','music'],['artists','artists'],['albums','albums'],['playlists','playlists'],['liked','liked'],['recent','history'],['player','playing'],['queue','queue'],['search','search'],['settings','settings']];
+const NAV=[...HOME_SECTIONS,['player','playing'],['queue','queue'],['search','search'],['settings','settings']];
+const homeIds=new Set(HOME_SECTIONS.map(([id])=>id));
 const librarySections=new Set(['top','playlists','albums','artists','liked','recent']);
 function App(){
 const [state,setState]=useState(initial),[error,setError]=useState(''),[q,setQ]=useState(''),[results,setResults]=useState([]),[loading,setLoading]=useState(false),[page,setPage]=useState('all'),[art,setArt]=useState(null),[saved,setSaved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem('play-me-library')||'[]')}catch{return []}}),[pos,setPos]=useState(0),[dragging,setDragging]=useState(false),[busy,setBusy]=useState(false);
@@ -24,17 +26,37 @@ const searchRef=useRef(0),libRef=useRef(0),commandLock=useRef(false),likeLocks=u
 const [section,setSection]=useState('liked'),[collection,setCollection]=useState(null),[items,setItems]=useState([]),[more,setMore]=useState(false),[offset,setOffset]=useState(0),[libLoading,setLibLoading]=useState(false),[likes,setLikes]=useState({}),[libError,setLibError]=useState('');
 const [saving,setSaving]=useState({});
 const [focusArt,setFocusArt]=useState(null);
-const [topTracks,setTopTracks]=useState([]),[topLoading,setTopLoading]=useState(false),[topError,setTopError]=useState(false),[topRefresh,setTopRefresh]=useState(0);
-const auth=state.authenticated,allowed=state.libraryAccess;
+const [homeData,setHomeData]=useState({}),[homeLoading,setHomeLoading]=useState({}),[homeErrors,setHomeErrors]=useState({});
+const [homeSection,setHomeSection]=useState('all'),[homeRequest,setHomeRequest]=useState({id:'all',seq:0}),[homeArtwork,setHomeArtwork]=useState(null);
+const homeGeneration=useRef(0),homeCache=useRef({}),homeInFlight=useRef(new Map());
+const auth=state.authenticated,allowed=state.libraryAccess,topTracks=homeData.top||[];
+async function fetchHome(kind,force=false){
+ if(!allowed||(!force&&homeCache.current[kind])||homeInFlight.current.has(kind))return;
+ const generation=homeGeneration.current,token={};
+ homeInFlight.current.set(kind,token);
+ setHomeLoading(p=>({...p,[kind]:true}));setHomeErrors(p=>({...p,[kind]:false}));
+ try{
+   const query=kind==='longTerm'?'kind=top&offset=0&time_range=long_term':'kind='+kind+'&offset=0';
+   const d=await api('library?'+query);
+   if(generation!==homeGeneration.current)return;
+   const list=d.items||[];homeCache.current[kind]=list;setHomeData(p=>({...p,[kind]:list}));
+ }catch(e){if(generation===homeGeneration.current)setHomeErrors(p=>({...p,[kind]:true}))}
+ finally{if(homeInFlight.current.get(kind)===token){homeInFlight.current.delete(kind);if(generation===homeGeneration.current)setHomeLoading(p=>({...p,[kind]:false}))}}
+}
 useEffect(()=>{
- if(!allowed){setTopTracks([]);setTopLoading(false);setTopError(false);return}
+ if(!allowed){homeGeneration.current++;homeCache.current={};homeInFlight.current.clear();setHomeData({});setHomeLoading({});setHomeErrors({});return}
  if(page!=='all')return;
- let alive=true;setTopLoading(true);setTopError(false);
- api('library?kind=top&offset=0').then(d=>{if(alive)setTopTracks(d.items||[])}).catch(()=>{if(alive)setTopError(true)}).finally(()=>{if(alive)setTopLoading(false)});
+ let alive=true;
+ (async()=>{for(const batch of [['top','recent','playlists'],['artists','albums','liked'],['longTerm']]){if(!alive)break;await Promise.all(batch.map(k=>fetchHome(k)))}})();
  return()=>{alive=false};
-},[allowed,page,topRefresh]);
-const activeNav=page==='library'?(section==='playlist'?'playlists':section==='album'?'albums':section):page;
-function navigate(id){if(librarySections.has(id)){if(page!=='library'||activeNav!==id)changeSection(id);setPage('library')}else setPage(id)}
+},[allowed,page]);
+const activeNav=page==='all'?homeSection:page==='library'?(section==='playlist'?'playlists':section==='album'?'albums':section):page;
+function jumpHome(id){
+ if(!homeIds.has(id))return;
+ setHomeSection(id);setHomeRequest(p=>({id,seq:p.seq+1}));setPage('all');
+}
+function navigate(id){if(homeIds.has(id))jumpHome(id);else setPage(id)}
+function openLibrary(kind,entry=null){changeSection(kind,entry);setPage('library')}
 async function loadLibrary(kind=section,entry=collection,start=0){
  if(!allowed)return;
  const id=++libRef.current;setLibLoading(true);setLibError('');
@@ -76,7 +98,9 @@ const groups=page==='library'&&['playlists','albums','artists'].includes(section
 const wheelItems=page==='all'?topTracks:page==='search'?results:page==='queue'?state.queue:page==='library'?items:[];
 const wheelKey=activeNav+(collection&&page==='library'?':'+collection.uri:'');
 const focusedImage=focusArt?.key===wheelKey?focusArt.image:null;
-const ambient=page==='player'?track?.image:focusedImage||wheelItems[0]?.image||track?.image;
+const ambient=page==='all'?homeArtwork||topTracks[0]?.image||track?.image:page==='player'?track?.image:focusedImage||wheelItems[0]?.image||track?.image;
+function activateHome(t,list){if(!t)return;if(t.uri.startsWith('spotify:artist:')){setQ('artist:'+t.name);searchArtist(t.name)}else if(t.uri.startsWith('spotify:album:'))openLibrary('album',t);else if(t.uri.startsWith('spotify:playlist:'))openLibrary('playlist',t);else if(t.uri===track?.uri)send('toggle');else playRow(t,list)}
+function explore(query){setQ(query);runSearch(query)}
 function activateItem(t){
  if(!t)return;
  if(groups){
@@ -90,30 +114,28 @@ function itemActions(t){
  if(groups)return <><button className="wheel-control" onClick={()=>activateItem(t)} aria-label={section==='artists'?'Browse artist':'Open collection'} title="Open"><ChevronRight size={22}/></button>{section!=='artists'&&<button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('context',{uri:t.uri})} aria-label="Play collection" title="Play collection"><Play size={20}/></button>}{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={18}/></a>}</>;
  return <><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>activateItem(t)} aria-label={t.uri===track?.uri&&state.playing?'Pause':'Play'}>{t.uri===track?.uri&&state.playing?<Pause size={20} fill="currentColor"/>:<Play size={20} fill="currentColor"/>}</button><button className="wheel-control" disabled={!state.connected||busy} onClick={()=>send('queue',t.uri)} aria-label="Add to queue"><Plus size={21}/></button><button className="wheel-control" disabled={!allowed||saving[t.uri]} onClick={()=>save(t)} aria-label={likes[t.uri]?'Remove from liked songs':'Like song'}><Heart size={20} fill={likes[t.uri]?'currentColor':'none'}/></button>{t.url&&<a className="wheel-control" href={t.url} target="_blank" rel="noreferrer" aria-label="Open in Spotify"><ExternalLink size={17}/></a>}</>;
 }
-const wheel=wheelItems.length>0?<MediaWheel key={wheelKey} items={wheelItems} ranked={page==='all'||(page==='library'&&section==='top')} activeUri={track?.uri} playing={state.playing} label={page==='all'?'Most played songs':activeNav} onFocus={t=>setFocusArt({key:wheelKey,image:t?.image||null,item:t})} onActivate={activateItem} renderActions={itemActions}/>:null;
-return <div className={"app unified-app "+(wheel?"wheel-mode":"")}>
+const wheel=page!=='all'&&wheelItems.length>0?<MediaWheel key={wheelKey} items={wheelItems} ranked={page==='all'||(page==='library'&&section==='top')} activeUri={track?.uri} playing={state.playing} label={page==='all'?'Most played songs':activeNav} onFocus={t=>setFocusArt({key:wheelKey,image:t?.image||null,item:t})} onActivate={activateItem} renderActions={itemActions}/>:null;
+return <div className={"app unified-app "+(page==='all'?"home-mode":wheel?"wheel-mode":"")}>
 <div className="ambient-world" aria-hidden="true">{ambient&&<img key={ambient} src={ambient} alt=""/>}</div>
 <header className="system-bar minimal-header"><span className="sr-only" role="status">{state.status}</span>{!auth&&<button className="system-search" aria-label="Connect Spotify" onClick={()=>login().catch(e=>setError(e.message))}><LogIn size={21}/></button>}<button className="system-search" aria-label="Search music" onClick={()=>navigate('search')}><Search size={22} strokeWidth={1.6}/></button></header>
 <LoopingPanorama items={NAV} activeId={activeNav} onNavigate={navigate}/>
-<main key={wheelKey} className="section-enter unified-content">
+<main key={page==='all'?'home':wheelKey} className={page==='all'?"unified-content home-content":"section-enter unified-content"}>
 {error&&<div role="alert" className="notice">{error}<button onClick={()=>setError('')}>×</button></div>}
-{page==='all'?<>
- {wheel||<div className="wheel-empty"><p>{topLoading?'Loading your music…':topError?'Your top tracks could not be loaded.':allowed?'No top tracks available yet.':'Connect Spotify to see your top tracks.'}</p>{topError?<button className="text-link" onClick={()=>setTopRefresh(n=>n+1)}>retry</button>:!allowed&&<button className="metro-action" onClick={()=>login().catch(e=>setError(e.message))}>{auth?'grant access':'connect Spotify'}</button>}</div>}
-</>:page==='player'?<NowPlaying track={track} state={state} navigate={navigate} liked={!!likes[track?.uri]} allowed={allowed} saving={!!saving[track?.uri]} onLike={save}/>:page==='queue'?<>
+{page==='all'?<HomeHub data={homeData} loading={homeLoading} errors={homeErrors} allowed={allowed} authenticated={auth} request={homeRequest} onSection={setHomeSection} onArtwork={setHomeArtwork} onJump={jumpHome} onOpen={openLibrary} onActivate={activateHome} onConnect={()=>login().catch(e=>setError(e.message))} onRetry={k=>fetchHome(k,true)} onExplore={explore}/>:page==='player'?<NowPlaying track={track} state={state} navigate={navigate} liked={!!likes[track?.uri]} allowed={allowed} saving={!!saving[track?.uri]} onLike={save}/>:page==='queue'?<>
  {wheel||<p className="wheel-empty empty">Your queue is empty.</p>}
 </>:page==='search'?<>
  <form onSubmit={search} className="search metro-search"><input aria-label="Search Spotify" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search music" autoComplete="off"/><button type="submit" aria-label="Search"><Search size={23}/></button></form>
  {loading?<p className="wheel-empty empty">searching…</p>:wheel||<p className="wheel-empty empty">{q?'No results loaded.':'Search for songs or artists.'}</p>}
 </>:page==='library'?<>
  {!allowed?<div className="wheel-empty"><p>Authorize library access to sync your Spotify account.</p><button className="spotify-login" onClick={()=>login().catch(e=>setError(e.message))}>reconnect</button></div>:<>
- {collection&&<div className="collection-back"><button className="wheel-control" aria-label="Back to collection list" onClick={()=>changeSection(section==='playlist'?'playlists':'albums')}><ArrowLeft size={22}/></button></div>}
+ <div className="collection-back"><button className="wheel-control" aria-label={collection?'Back to collection list':'Back to home'} onClick={()=>collection?changeSection(section==='playlist'?'playlists':'albums'):jumpHome(activeNav)}><ArrowLeft size={22}/></button></div>
  {libError&&<p role="alert">{libError}</p>}
  {wheel||<p className="wheel-empty empty">{libLoading?'Loading your library…':'Nothing to display yet.'}</p>}
  <details className="library-more"><summary aria-label="Library options" title="Library options"><Ellipsis size={23}/></summary><div className="library-menu">{!groups&&<><button className="wheel-control" disabled={!state.connected||busy||(!items.length&&!collection)} onClick={e=>{e.currentTarget.closest('details').open=false;playCollection(false)}} aria-label="Play all" title="Play all"><Play size={19}/></button><button className="wheel-control" disabled={!state.connected||busy||(!items.length&&!collection)} onClick={e=>{e.currentTarget.closest('details').open=false;playCollection(true)}} aria-label="Shuffle collection" title="Shuffle collection"><Shuffle size={19}/></button></>}<button className="wheel-control" disabled={libLoading} onClick={e=>{e.currentTarget.closest('details').open=false;loadLibrary(section,collection,0)}} aria-label="Refresh library" title="Refresh library"><RefreshCw size={19}/></button>{more&&<button className="wheel-control" disabled={libLoading} onClick={e=>{e.currentTarget.closest('details').open=false;loadLibrary(section,collection,offset)}} aria-label="Load more items" title="Load more"><Plus size={21}/></button>}</div></details>
  </>}
-</>:<div className="settings-flow"><p>Stream Spotify Premium directly in this browser.</p><p className="empty">{state.status}</p>{auth&&!allowed&&<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Grant Spotify library access</button>}{auth?<><button className="link-button" disabled={!state.connected||busy} onClick={()=>send('transfer')}>Play on this browser</button><button className="link-button" onClick={()=>{logout();setResults([]);setSaved([]);setLikes({});setItems([]);setTopTracks([]);setArt(null);setFocusArt(null);refresh()}}>Disconnect Spotify</button></>:<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Connect Spotify</button>}<a className="link-button" href="https://open.spotify.com/" target="_blank" rel="noreferrer">Open Spotify <ExternalLink size={16}/></a><button className="link-button" onClick={refresh}>Refresh status</button></div>}
+</>:<div className="settings-flow"><p>Stream Spotify Premium directly in this browser.</p><p className="empty">{state.status}</p>{auth&&!allowed&&<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Grant Spotify library access</button>}{auth?<><button className="link-button" disabled={!state.connected||busy} onClick={()=>send('transfer')}>Play on this browser</button><button className="link-button" onClick={()=>{logout();setResults([]);setSaved([]);setLikes({});setItems([]);homeGeneration.current++;homeCache.current={};homeInFlight.current.clear();setHomeData({});setHomeArtwork(null);setArt(null);setFocusArt(null);refresh()}}>Disconnect Spotify</button></>:<button className="link-button" onClick={()=>login().catch(e=>setError(e.message))}>Connect Spotify</button>}<a className="link-button" href="https://open.spotify.com/" target="_blank" rel="noreferrer">Open Spotify <ExternalLink size={16}/></a><button className="link-button" onClick={refresh}>Refresh status</button></div>}
 </main>
-<PlaybackDock track={track} state={state} position={pos} setPosition={setPos} setDragging={setDragging} busy={busy} allowed={allowed} liked={!!likes[track?.uri]} saving={!!saving[track?.uri]} onLike={save} send={send} onStart={()=>activateItem(focusArt?.key===wheelKey&&focusArt.item?focusArt.item:wheelItems[0])} canStart={!!wheelItems.length&&!groups}/>
+<PlaybackDock track={track} state={state} position={pos} setPosition={setPos} setDragging={setDragging} busy={busy} allowed={allowed} liked={!!likes[track?.uri]} saving={!!saving[track?.uri]} onLike={save} send={send} onStart={()=>page==='all'?activateHome(topTracks[0],topTracks):activateItem(focusArt?.key===wheelKey&&focusArt.item?focusArt.item:wheelItems[0])} canStart={!!wheelItems.length&&!groups}/>
 </div>}
 
 createRoot(document.getElementById('root')).render(<App/>);
