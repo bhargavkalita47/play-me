@@ -19,7 +19,7 @@ function Rail({items,onActivate,label,round=false}){
  </button>)}
  </div>
 }
-function QuickLinks({onOpen,onJump}){
+function QuickLinks({onJump}){
  return <div className="hub-quicklinks">
  {[[History,'history','recent'],[Heart,'liked songs','liked'],[Library,'playlists','playlists'],[Disc3,'albums','albums']].map(([Icon,label,id])=><button className="hub-quick" key={id} onClick={()=>onJump(id)}><Icon size={24} strokeWidth={1.4}/><span>{label}</span><ChevronRight size={15}/></button>)}
  </div>
@@ -66,16 +66,13 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
       el.scrollTop=to;paint();publish(index);return;
    }
    program.current=true;el.style.scrollSnapType='none';
-   // Traverse adjacent panels with the same curve; long jumps are direct
-   // so distant pivots do not flash every intermediate section.
-   if(Math.abs(to-from)>el.clientHeight*1.55){
-     const near=to-Math.sign(to-from)*el.clientHeight;
-     el.scrollTop=clamp(near,0,el.scrollHeight-el.clientHeight);
-   }
+   // Preserve the current position even for a distant navigation jump.
+   // Scale the travel duration moderately with distance.
+   const duration=Math.min(1200,620+Math.max(0,Math.abs(to-from)/Math.max(1,el.clientHeight)-1)*85);
    const startPos=el.scrollTop;let start;
    function tick(now){
      if(start===undefined)start=now;
-     const t=clamp((now-start)/620,0,1);
+     const t=clamp((now-start)/duration,0,1);
      el.scrollTop=startPos+(to-startPos)*metroEase(t);paint();
      if(t<1)motion.current=requestAnimationFrame(tick);
      else{motion.current=0;el.scrollTop=to;program.current=false;el.style.scrollSnapType='';paint();publish(index)}
@@ -86,7 +83,8 @@ export function HomeHub({data,loading,errors,allowed,authenticated,request,onSec
    const el=root.current;if(!el)return;
    const scroll=()=>{if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;paint()})};
    const interrupt=()=>{if(program.current)stop()};
-   const resize=new ResizeObserver(()=>{const i=last.current<0?0:last.current;go(ids[i],true)});
+   let height=el.clientHeight;
+   const resize=new ResizeObserver(()=>{if(el.clientHeight===height)return;height=el.clientHeight;const i=last.current<0?0:last.current;go(ids[i],true)});
    el.addEventListener('scroll',scroll,{passive:true});el.addEventListener('touchstart',interrupt,{passive:true});el.addEventListener('wheel',interrupt,{passive:true});el.addEventListener('pointerdown',interrupt);
    resize.observe(el);
    return()=>{stop();cancelAnimationFrame(frame.current);clearTimeout(settleTimer.current);resize.disconnect();el.removeEventListener('scroll',scroll);el.removeEventListener('touchstart',interrupt);el.removeEventListener('wheel',interrupt);el.removeEventListener('pointerdown',interrupt)};
