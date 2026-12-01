@@ -119,3 +119,43 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
  .seek{gap:7px}.transport{gap:clamp(12px,5vw,25px)}.media-button{width:36px;height:36px}.media-button.orange{width:44px;height:44px}.controls{margin-left:auto;margin-top:3px;max-width:200px}.controls .media-button{width:26px;height:26px}.controls .media-range{height:18px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ALL: the single glass surface is lit by real album artwork. Continuous
+   native scrolling and a fractional position scrubber mirror Minimal PDF. */
+.glass-hub{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(28px,4vw,64px);padding:clamp(24px,4vw,54px);background:#171b21;border:1px solid #ffffff21;min-height:410px}
+.glass-ambient{position:absolute;z-index:-2;inset:0;overflow:hidden;background:#151b24}
+.glass-ambient img{width:100%;height:100%;object-fit:cover;filter:blur(65px) saturate(1.3);transform:scale(1.22);opacity:.48}
+.glass-hub:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,#080a10a8,#0a0d14c9);backdrop-filter:blur(18px);pointer-events:none}
+.glass-feature{min-width:0;align-self:center;display:flex;flex-direction:column;gap:22px}
+.glass-feature-art{position:relative;width:min(100%,340px);margin:0 auto}
+.featured-cover{width:100%;background:#ffffff0b;box-shadow:0 22px 55px #0005}
+.featured-rank{position:absolute;left:0;bottom:0;font-size:20px;font-weight:300;background:#0009;backdrop-filter:blur(16px);padding:7px 13px}
+.glass-feature-text{min-width:0}.glass-kicker{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#c6d3de;margin:0 0 5px}
+.glass-feature-text h2{font-size:clamp(28px,3.4vw,48px);font-weight:300;line-height:1.08;letter-spacing:-.025em;margin:0 0 7px;overflow-wrap:anywhere}
+.glass-feature-text>p:not(.glass-kicker){color:#c2c5cb;margin:0;font-size:17px}
+.glass-play{margin-top:17px;width:51px;height:51px;border-radius:50%;border:2px solid #fff;display:grid;place-items:center;background:#ffffff0a}.glass-play:hover{background:#ffffff25}
+.glass-feature-text .metro-action{display:inline-block;margin-top:18px}
+.glass-list{min-width:0;display:flex;flex-direction:column}
+.glass-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.glass-list-heading h2{font-size:clamp(28px,3vw,43px);font-weight:300;letter-spacing:-.03em;margin:0;line-height:1.1}
+.glass-list-heading p{font-size:13px;color:#bdc3cb;margin:6px 0 0}
+.glass-list-heading .text-link{flex:none;margin:0;font-size:14px;color:#e9f5ff}
+.ranked-scroll-shell{position:relative;min-height:0;min-width:0}
+.ranked-scroll{position:relative;height:clamp(310px,50dvh,570px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior-y:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scroll-behavior:auto;scroll-snap-type:none;padding-right:22px;display:flex;flex-direction:column;gap:2px}
+.ranked-scroll::-webkit-scrollbar{display:none}
+.ranked-track{display:flex;align-items:center;gap:12px;flex:none;width:100%;height:72px;padding:9px 10px;text-align:left;background:#ffffff0b;min-width:0;transition:background 160ms var(--ease-metro)}
+.ranked-track:hover,.ranked-track.is-current{background:#ffffff20}.ranked-track:disabled{opacity:.7}
+.rank-number{flex:none;min-width:24px;text-align:center;font-size:15px;font-weight:300;font-variant-numeric:tabular-nums;color:#c5cad1}
+.ranked-track .album-art{width:50px;height:50px;flex:none}.rank-track-info{flex:1;min-width:0}
+.rank-track-info strong,.rank-track-info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-track-info strong{font-size:19px;font-weight:300;color:#fff}.rank-track-info small{font-size:13px;color:#c4c8cf;margin-top:3px}
+.rank-play{width:26px;display:grid;place-items:center;flex:none}.ranked-track.is-current .rank-play{color:#9edfff}
+.equalizer{height:18px;display:flex;gap:3px;align-items:center}.equalizer i{width:3px;height:80%;background:currentColor;animation:equalize .7s ease-in-out infinite alternate}.equalizer i:nth-child(2){animation-delay:-.4s}.equalizer i:nth-child(3){animation-delay:-.2s}@keyframes equalize{to{transform:scaleY(.3)}}
+.rank-scrubber{position:absolute;z-index:2;right:0;top:0;bottom:0;width:25px;touch-action:none;cursor:ns-resize;opacity:0;transition:opacity 230ms ease;outline-offset:0}
+.rank-scrubber[data-visible=true],.rank-scrubber:focus-visible,.rank-scrubber:hover{opacity:1;transition-duration:105ms}
+.rank-scrubber[hidden]{display:none}.scrubber-line{position:absolute;right:4px;top:16px;bottom:16px;width:2px;background:#ffffff36}
+.scrubber-pill{position:absolute;right:0;top:0;height:32px;min-width:26px;display:grid;place-items:center;border-radius:9px;background:#242b34ed;color:#fff;border:1px solid #ffffff24;backdrop-filter:blur(12px);font-size:12px;pointer-events:none;font-variant-numeric:tabular-nums}
+.glass-empty{min-height:160px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;color:#c6cad1;font-size:16px}
+@media(max-width:900px){.glass-hub{gap:26px;padding:25px;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}}
+@media(max-width:680px){.glass-hub{display:block;padding:20px 14px;margin-inline:calc(-.5 * var(--gutter));min-height:0}.glass-feature{display:grid;grid-template-columns:108px minmax(0,1fr);gap:15px;align-items:center;margin-bottom:25px}.glass-feature-art{margin:0}.glass-feature-text h2{font-size:24px}.glass-feature-text>p:not(.glass-kicker){font-size:13px}.glass-kicker{font-size:10px}.glass-play{width:34px;height:34px;margin-top:9px}.glass-play svg{width:17px;height:17px}.featured-rank{font-size:13px;padding:3px 7px}.glass-list-heading h2{font-size:30px}.glass-list-heading p{font-size:12px}.ranked-scroll{height:clamp(220px,40dvh,420px);padding-right:23px}.ranked-track{gap:8px;height:63px;padding:7px 6px}.rank-number{min-width:19px;font-size:13px}.ranked-track .album-art{width:42px;height:42px}.rank-track-info strong{font-size:16px}.rank-track-info small{font-size:12px}.rank-play{width:20px}.rank-play svg{width:16px}}
+@media(prefers-reduced-motion:reduce){.equalizer i{animation:none}}
