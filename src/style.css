@@ -399,3 +399,8 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{position:relative;isolation:isolate;background:#171a20;overflow:visible}
 .wheel-mode .wheel-art:after,.home-mode .home-wheel .wheel-art:after{content:"";position:absolute;inset:0;background:rgba(0,0,0,var(--cover-shade,0));pointer-events:none;border-radius:inherit}
 .wheel-art-round img{border-radius:50%}
+
+/* Keep depth sorting on flat wrappers. The 3D transform belongs only to
+   the artwork inside, so Chrome cannot intersect neighboring 3D planes. */
+.wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{backface-visibility:visible;will-change:auto;transform-style:flat}
+.wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{transform:var(--cover-plane,none);transform-origin:center center;transform-style:flat;backface-visibility:hidden;will-change:transform}
