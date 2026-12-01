@@ -392,21 +392,9 @@ a{color:inherit;text-decoration:none}::selection{background:var(--accent);color:
 .wheel-mode .wheel-art img,.home-mode .home-wheel .wheel-art img{backface-visibility:visible}
 .wheel-art-round img{border-radius:50%}
 
-/* Coverflow: rotate independent planes, never share an intersecting 3D
-   scene. Shade the surface rather than fading neighboring artwork. */
-.wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{transform-style:flat;perspective:none;isolation:isolate}
-.wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{transform-style:flat;backface-visibility:hidden;will-change:transform}
-.wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{position:relative;isolation:isolate;background:#171a20;overflow:visible}
+/* Restore the original flat scale-only wheel; no 3D camera or turns. */
+.wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{perspective:none;transform-style:flat;isolation:isolate;overflow:visible;mask-image:none;-webkit-mask-image:none}
+.wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{transform-style:flat;will-change:auto;backface-visibility:visible}
+.wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{position:relative;isolation:isolate;transform:none;background:#171a20;overflow:visible}
 .wheel-mode .wheel-art:after,.home-mode .home-wheel .wheel-art:after{content:"";position:absolute;inset:0;background:rgba(0,0,0,var(--cover-shade,0));pointer-events:none;border-radius:inherit}
 .wheel-art-round img{border-radius:50%}
-
-/* Keep depth sorting on flat wrappers. The 3D transform belongs only to
-   the artwork inside, so Chrome cannot intersect neighboring 3D planes. */
-.wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{backface-visibility:visible;will-change:auto;transform-style:flat}
-.wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{transform:var(--cover-plane,none);transform-origin:center center;transform-style:flat;backface-visibility:hidden;will-change:transform}
-
-/* A single true 3D camera for all covers. Do not flatten the scene with
-   isolation, clipping, filters or a separate perspective on each cover. */
-.wheel-mode .media-wheel,.home-mode .home-wheel .media-wheel{perspective:var(--wheel-perspective,350px);perspective-origin:50% 50%;transform-style:preserve-3d;isolation:auto;overflow:visible;mask-image:none;-webkit-mask-image:none}
-.wheel-mode .wheel-item,.home-mode .home-wheel .wheel-item{z-index:auto;transform-style:flat;backface-visibility:hidden;will-change:transform}
-.wheel-mode .wheel-item .wheel-art,.home-mode .home-wheel .wheel-item .wheel-art{transform:none;will-change:auto;backface-visibility:visible}
