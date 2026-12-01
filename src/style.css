@@ -526,3 +526,10 @@ button.dock-track{cursor:pointer}
  .ambient-world img{filter:blur(36px) saturate(1.15);inset:-10%;width:120%;height:120%}
  .immersive-backdrop{filter:blur(24px) brightness(.65)}
 }
+
+/* The home hub owns vertical touch gestures, leaving horizontal artwork
+   gestures to the rail and allowing browser pinch gestures. The spring is
+   the sole settling animation; no native mandatory snap interrupts it. */
+.home-mode .home-panels{scroll-snap-type:none;touch-action:pinch-zoom}
+.home-mode .home-wheel .media-wheel,.home-mode .home-wheel .wheel-item,.home-mode .home-wheel .wheel-item *{touch-action:pinch-zoom}
+@media(prefers-reduced-motion:reduce){.home-mode .home-panels{touch-action:pan-y pinch-zoom;scroll-snap-type:y mandatory}}

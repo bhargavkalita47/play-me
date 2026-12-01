@@ -6,9 +6,21 @@ export const HOME_SECTIONS=[
  ['all','all'],['top','music'],['recent','history'],['artists','artists'],['albums','albums'],['playlists','playlists'],['mixes','mixes'],['liked','liked'],['rediscover','rediscover'],['explore','explore']
 ];
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+// A normalized critically damped spring response. Release velocity affects
+// the initial tangent; the final few pixels gently settle without a bounce
+// or a second native scroll-snap animation.
+export function sectionSpring(t,velocity=0){
+ t=clamp(t,0,1);if(t===0||t===1)return t;
+ const w=6.6,v=clamp(velocity,0,4.5);
+ const response=x=>1-(1+(w-v)*x)*Math.exp(-w*x);
+ return response(t)/response(1);
+}
 export function sectionMotion(distance){
- const d=Math.min(1,Math.abs(distance));
- return {titleScale:1-.42*d,titleOpacity:1-d,bodyOpacity:1-d*.94,bodyY:distance*24};
+ const d=clamp(Math.abs(distance),0,1);
+ const fade=d*d*(3-2*d);
+ // The header and the artwork follow slightly different spatial curves,
+ // giving the page a light parallax response rather than a flat slide.
+ return {titleScale:1-.35*fade,titleOpacity:1-fade,bodyOpacity:1-.96*fade,bodyY:distance*(20+18*(1-d))};
 }
 function unique(items){return [...new Map(items.filter(t=>t?.uri).map(t=>[t.uri,t])).values()]}
 function Rail({items,onActivate,onFocus,label,round=false,initialIndex=0}){
@@ -18,7 +30,7 @@ function Rail({items,onActivate,onFocus,label,round=false,initialIndex=0}){
 export const HomeHub=React.memo(function HomeHub({data,loading,errors,allowed,authenticated,request,onSection,onArtwork,onJump,onOpen,onActivate,onConnect,onRetry,onExplore,onScrollDirection}){
  const root=useRef(null),sections=useRef([]),frame=useRef(0),motion=useRef(0),settleTimer=useRef(0),program=useRef(false),last=useRef(-1),callbacks=useRef({});
  callbacks.current={onSection,onArtwork,onScrollDirection};
- const scrollAnchor=useRef(0),lastDirection=useRef(null),painted=useRef(new Map());
+ const scrollAnchor=useRef(0),lastDirection=useRef(null),painted=useRef(new Map()),goalIndex=useRef(null);
  const [windowIndex,setWindowIndex]=useState(()=>Math.max(0,HOME_SECTIONS.findIndex(([id])=>id===(request?.id||'all'))));
  const windowRef=useRef(windowIndex);
  function direction(next){if(lastDirection.current!==next){lastDirection.current=next;callbacks.current.onScrollDirection?.(next)}}
@@ -60,28 +72,31 @@ export const HomeHub=React.memo(function HomeHub({data,loading,errors,allowed,au
    if(!program.current&&index!==last.current)publish(index);
  }
  function stop(){
-   cancelAnimationFrame(motion.current);motion.current=0;program.current=false;
+   cancelAnimationFrame(motion.current);motion.current=0;program.current=false;goalIndex.current=null;
    if(root.current)root.current.style.scrollSnapType='';
  }
- function go(id,immediate=false){
+ function go(id,immediate=false,releaseVelocity=0,reportDirection=true){
    const el=root.current,index=ids.indexOf(id);if(!el||index<0)return;
    stop();
    const from=el.scrollTop,to=index*el.clientHeight;
    if(immediate||window.matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<2){
       el.scrollTop=to;scrollAnchor.current=el.scrollTop;paint();publish(index);return;
    }
-   direction(to>from?'down':'up');
-   program.current=true;el.style.scrollSnapType='none';
+   if(reportDirection)direction(to>from?'down':'up');
+   goalIndex.current=index;program.current=true;el.style.scrollSnapType='none';
    // Preserve the current position even for a distant navigation jump.
    // Scale the travel duration moderately with distance.
-   const duration=Math.min(740,340+Math.max(0,Math.abs(to-from)/Math.max(1,el.clientHeight)-1)*70);
-   const startPos=el.scrollTop;let start;
+   const travel=Math.abs(to-from),fraction=travel/Math.max(1,el.clientHeight);
+   const duration=Math.min(1050,520+Math.min(1,fraction)*130+Math.max(0,fraction-1)*65);
+   const startPos=el.scrollTop;
+   const initialVelocity=clamp(releaseVelocity*duration/(to-from),0,4.5);
+   let start;
    function tick(now){
      if(start===undefined)start=now;
      const t=clamp((now-start)/duration,0,1);
-     el.scrollTop=startPos+(to-startPos)*(1-Math.pow(1-t,3));scrollAnchor.current=el.scrollTop;paint();
+     el.scrollTop=startPos+(to-startPos)*sectionSpring(t,initialVelocity);scrollAnchor.current=el.scrollTop;paint();
      if(t<1)motion.current=requestAnimationFrame(tick);
-     else{motion.current=0;el.scrollTop=to;scrollAnchor.current=el.scrollTop;program.current=false;el.style.scrollSnapType='';paint();publish(index)}
+     else{motion.current=0;goalIndex.current=null;el.scrollTop=to;scrollAnchor.current=el.scrollTop;program.current=false;el.style.scrollSnapType='';paint();publish(index)}
    }
    motion.current=requestAnimationFrame(tick);
  }
@@ -95,22 +110,84 @@ export const HomeHub=React.memo(function HomeHub({data,loading,errors,allowed,au
      }
      if(!program.current&&!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;paint()});
    };
-   // Also reveal navigation when pulling down at the very top, where
-   // the native scroller cannot emit a scroll event.
-   let touchOrigin=null,revealed=false;
-   const touchStart=e=>{const t=e.touches[0];touchOrigin=t?{x:t.clientX,y:t.clientY}:null;revealed=false};
-   const touchMove=e=>{const t=e.touches[0];if(!t||!touchOrigin||revealed||el.scrollTop>1)return;
-     const dy=t.clientY-touchOrigin.y,dx=t.clientX-touchOrigin.x;
-     if(dy>18&&dy>Math.abs(dx)*1.4){revealed=true;direction('up')}
+   // One wheel burst advances one section. A reverse gesture can interrupt
+   // the spring immediately, while residual trackpad momentum is ignored.
+   let wheelAt=-Infinity,wheelSign=0,wheelTotal=0,wheelConsumed=false;
+   const onWheel=e=>{
+     if(e.defaultPrevented||e.ctrlKey||e.shiftKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX)||!e.deltaY)return;
+     e.preventDefault();
+     const now=performance.now(),sign=Math.sign(e.deltaY);
+     if(now-wheelAt>150||sign!==wheelSign){wheelConsumed=false;wheelTotal=0;wheelSign=sign}
+     wheelAt=now;wheelTotal+=Math.abs(e.deltaY)*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1);
+     if(wheelConsumed||wheelTotal<12)return;
+     wheelConsumed=true;direction(sign>0?'down':'up');
+     const h=Math.max(1,el.clientHeight),p=el.scrollTop/h;
+     const base=goalIndex.current??clamp(Math.round(p),0,ids.length-1);
+     go(ids[clamp(base+sign,0,ids.length-1)],false,0,false);
    };
-   const topWheel=e=>{if(!e.ctrlKey&&el.scrollTop<=1&&e.deltaY<-6&&Math.abs(e.deltaY)>Math.abs(e.deltaX))direction('up')};
-   const interrupt=()=>{if(program.current)stop()};
+   // Native touch events also reach the artwork wheel. Do not claim a
+   // gesture until it is clearly vertical; horizontal artwork swipes
+   // remain entirely owned by MediaWheel.
+   let touch=null;
+   const touchStart=e=>{
+     if(e.touches.length!==1){if(touch?.axis==='y')go(ids[clamp(Math.round(el.scrollTop/Math.max(1,el.clientHeight)),0,ids.length-1)],false,0,false);touch=null;return}
+     const t=e.touches[0];
+     touch={id:t.identifier,x:t.clientX,y:t.clientY,axis:null,origin:0,base:0,samples:[]};
+   };
+   const touchMove=e=>{
+     if(!touch||e.touches.length!==1)return;
+     const t=Array.from(e.touches).find(t=>t.identifier===touch.id);if(!t)return;
+     const dx=t.clientX-touch.x,dy=t.clientY-touch.y;
+     if(!touch.axis){
+       if(Math.max(Math.abs(dx),Math.abs(dy))<8)return;
+       touch.axis=Math.abs(dy)>Math.abs(dx)*1.15?'y':'x';
+       if(touch.axis!=='y')return;
+       const h=Math.max(1,el.clientHeight);
+       stop();program.current=true;el.style.scrollSnapType='none';
+       touch.origin=el.scrollTop;touch.base=clamp(Math.round(touch.origin/h),0,ids.length-1);
+       touch.samples=[{y:t.clientY,t:performance.now()}];
+       direction(dy<0?'down':'up');
+     }
+     if(touch.axis!=='y')return;
+     if(e.cancelable)e.preventDefault();
+     const h=Math.max(1,el.clientHeight),now=performance.now();
+     const low=Math.max(0,(touch.base-1)*h),high=Math.min((ids.length-1)*h,(touch.base+1)*h);
+     const displacement=-dy;
+     el.scrollTop=clamp(touch.origin+displacement,low,high);
+     scrollAnchor.current=el.scrollTop;
+     touch.samples.push({y:t.clientY,t:now});touch.samples=touch.samples.filter(x=>now-x.t<=110);
+     if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;paint()});
+   };
+   const touchFinish=(e,cancel=false)=>{
+     if(!touch)return;
+     const t=Array.from(e.changedTouches).find(t=>t.identifier===touch.id);
+     if(!t&&!cancel)return;
+     const g=touch;touch=null;if(g.axis!=='y')return;
+     if(e.cancelable)e.preventDefault();
+     const h=Math.max(1,el.clientHeight),now=performance.now();
+     const samples=g.samples.filter(x=>now-x.t<=110);
+     const first=samples[0],end=samples.at(-1);
+     const velocity=!cancel&&first&&end&&now-end.t<75&&end.t-first.t>8?clamp((first.y-end.y)/(end.t-first.t),-3,3):0;
+     const p=el.scrollTop/h,delta=p-g.base;
+     const projected=p+velocity*150/h;
+     const step=cancel?0:Math.abs(delta)>.24?Math.sign(delta):Math.abs(projected-g.base)>.24?Math.sign(projected-g.base):0;
+     go(ids[clamp(g.base+step,0,ids.length-1)],false,velocity,false);
+   };
+   const touchEnd=e=>touchFinish(e),touchCancel=e=>touchFinish(e,true);
    let height=el.clientHeight;
    const resize=new ResizeObserver(()=>{if(el.clientHeight===height)return;height=el.clientHeight;const i=last.current<0?0:last.current;go(ids[i],true)});
-   el.addEventListener('scroll',scroll,{passive:true});el.addEventListener('touchstart',interrupt,{passive:true});el.addEventListener('wheel',interrupt,{passive:true});el.addEventListener('pointerdown',interrupt);
-   el.addEventListener('touchstart',touchStart,{passive:true});el.addEventListener('touchmove',touchMove,{passive:true});el.addEventListener('wheel',topWheel,{passive:true});
+   el.addEventListener('scroll',scroll,{passive:true});
+   el.addEventListener('wheel',onWheel,{passive:false});
+   el.addEventListener('touchstart',touchStart,{passive:true});
+   el.addEventListener('touchmove',touchMove,{passive:false});
+   el.addEventListener('touchend',touchEnd,{passive:false});
+   el.addEventListener('touchcancel',touchCancel,{passive:true});
    resize.observe(el);
-   return()=>{el.removeEventListener('touchstart',touchStart);el.removeEventListener('touchmove',touchMove);el.removeEventListener('wheel',topWheel);stop();cancelAnimationFrame(frame.current);clearTimeout(settleTimer.current);resize.disconnect();el.removeEventListener('scroll',scroll);el.removeEventListener('touchstart',interrupt);el.removeEventListener('wheel',interrupt);el.removeEventListener('pointerdown',interrupt)};
+   return()=>{stop();cancelAnimationFrame(frame.current);clearTimeout(settleTimer.current);resize.disconnect();
+     el.removeEventListener('scroll',scroll);el.removeEventListener('wheel',onWheel);
+     el.removeEventListener('touchstart',touchStart);el.removeEventListener('touchmove',touchMove);
+     el.removeEventListener('touchend',touchEnd);el.removeEventListener('touchcancel',touchCancel);
+   };
  },[]);
  const initialized=useRef(false);
  useLayoutEffect(()=>{go(request?.id||'all',!initialized.current);initialized.current=true},[request?.seq]);
