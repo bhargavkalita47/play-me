@@ -8,18 +8,36 @@ import {Music2} from 'lucide-react';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
+// Shape-preserving cubic interpolation: no sudden changes of speed at
+// the individual artwork positions, and no overshoot of the layer sizes.
+function layerCurve(x,knots,values){
+  if(x<=knots[0])return values[0];
+  const n=knots.length;
+  if(x>=knots[n-1])return values[n-1];
+  const sec=knots.slice(1).map((k,i)=>(values[i+1]-values[i])/(k-knots[i]));
+  const slope=i=>i===0?sec[0]:i===n-1?sec[n-2]:
+    sec[i-1]*sec[i]<=0?0:2*sec[i-1]*sec[i]/(sec[i-1]+sec[i]);
+  const i=knots.findIndex(k=>k>x)-1,h=knots[i+1]-knots[i],t=(x-knots[i])/h;
+  return (2*t*t*t-3*t*t+1)*values[i]+(t*t*t-2*t*t+t)*h*slope(i)
+    +(-2*t*t*t+3*t*t)*values[i+1]+(t*t*t-t*t)*h*slope(i+1);
+}
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
   const a=Math.abs(distance);
-  // Same scale curve and focal clearance as the original vertical wheel,
-  // transposed to X. Compress only after the focal exchange.
-  const scale=.47+.53*Math.exp(-a*a*1.8);
-  const t=clamp((a-.60)/.40,0,1);
-  const compression=size*.16*t*t*(3-2*t);
-  const travel=pitch*(Math.min(a,1)+Math.max(0,a-1)*.64)-compression;
+  const knots=[0,.5,1,2,3,4];
+  const scale=layerCurve(a,knots,[1,.86,.84,.70,.58,.46]);
+  // Reserve distinct exposed edges for all three rear covers. Fit the
+  // stack as a whole rather than clamping every cover to the same edge.
+  const available=Math.min(1.85,Math.max(1.05,(width/2-3)/size));
+  const edge1=.91+(available-1.05)*.30;
+  const edge2=edge1+(available-edge1)*.50;
+  const edge3=available;
+  const offset=layerCurve(a,knots,[0,.46,edge1-.42,edge2-.35,edge3-.29,edge3-.23]);
   const limit=Math.max(0,width/2-size*scale/2-3);
-  const x=Math.sign(distance)*Math.min(Math.max(0,travel),limit);
-  const opacity=clamp((4-a)/1.2,0,1);
-  const shade=.38*(1-Math.exp(-a*.7));
+  const x=Math.sign(distance)*Math.min(size*offset,limit);
+  // Keep both exchanging foreground covers opaque. Only rear layers
+  // become translucent, and the fourth fades out completely.
+  const opacity=layerCurve(a,[0,.6,1,2,3,4],[1,1,.72,.45,.24,0]);
+  const shade=layerCurve(a,knots,[0,.06,.12,.22,.32,.42]);
   return {x,scale,opacity,shade,depth:Math.round(10000-a*1000)};
 }
 export function wheelVelocity(samples,now){
@@ -35,7 +53,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
   const pitch=useRef(118),viewportWidth=useRef(0),artSize=useRef(0);
-  const dragPitch=()=>Math.max(1,artSize.current*.806);
+  const dragPitch=()=>Math.max(1,artSize.current*1.12);
   const key=items.map(t=>t.uri).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
@@ -52,6 +70,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       if(!node)return;
       const distance=circularDistance(i,p,total),g=wheelGeometry(distance,pitch.current,viewportWidth.current,artSize.current);
       const visible=g.opacity>0;
+      if(!visible&&node.style.visibility==='hidden')return;
       node.setAttribute('aria-hidden',i===center?'false':'true');
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
@@ -78,8 +97,8 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<.001){
       commit(to);if(thenActivate&&data.current[indexAt(to)])activate.current?.(data.current[indexAt(to)]);return;
     }
-    const duration=Math.min(1100,650+Math.abs(to-from)*110);
-    const slope=clamp((velocity*duration)/(dragPitch()*(to-from)),0,1.6);
+    const duration=Math.min(1600,920+Math.abs(to-from)*180);
+    const slope=clamp((velocity*duration)/(dragPitch()*(to-from)),0,.85);
     let start;
     function tick(now){
       if(start===undefined)start=now;
@@ -97,7 +116,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     // by a second independent snap animation.
     const p=position.current;
     if(data.current.length<=1||window.matchMedia('(prefers-reduced-motion: reduce)').matches){settle(p);return}
-    const projected=clamp(v*155/dragPitch(),-1.25,1.25);
+    const projected=clamp(v*110/dragPitch(),-.85,.85);
     settle(p+projected,false,v);
   }
   useLayoutEffect(()=>{
@@ -106,7 +125,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     const measure=()=>{
       // Derive artwork size from the real available viewport, not vh
       // estimates that can put the wheel underneath Chrome's browser bars.
-      const size=Math.max(1,Math.min(el.clientWidth*.56,el.clientWidth<700?320:420,el.clientHeight*.9));
+      const size=Math.max(1,Math.min(el.clientWidth*.44,el.clientWidth<700?320:420,el.clientHeight*.9));
       viewportWidth.current=el.clientWidth;artSize.current=size;
       el.style.setProperty('--wheel-art-size',size+'px');
       pitch.current=Math.max(1,size*.86);
@@ -124,7 +143,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       e.preventDefault();stop();
       const delta=raw*(e.deltaMode===1?18:e.deltaMode===2?el.clientWidth:1);
       paint(position.current+delta/dragPitch());
-      timer.current=setTimeout(()=>settle(position.current),130);
+      timer.current=setTimeout(()=>settle(position.current),180);
     };
     // Native touch events keep Android swipes independent of React pointer
     // capture. Only consume horizontal gestures; vertical ones remain native.
@@ -167,7 +186,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
         // A deliberate short flick must advance at least one cover even
         // when its displacement is less than half the cover pitch.
         const initial=Math.round(g.origin);
-        if(Math.abs(dx)>=18&&Math.round(position.current+clamp(v*155/dragPitch(),-1.25,1.25))===initial){
+        if(Math.abs(dx)>=18&&Math.round(position.current+clamp(v*110/dragPitch(),-.85,.85))===initial){
           settle(initial-Math.sign(dx),false,v);
         }else coast(v);
       }else if(g.index!==null){
