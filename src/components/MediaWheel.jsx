@@ -10,12 +10,12 @@ export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
 // Shape-preserving cubic interpolation: no sudden changes of speed at
 // the individual artwork positions, and no overshoot of the layer sizes.
-function layerCurve(x,knots,values){
+function layerCurve(x,knots,values,flatStart=false){
   if(x<=knots[0])return values[0];
   const n=knots.length;
   if(x>=knots[n-1])return values[n-1];
   const sec=knots.slice(1).map((k,i)=>(values[i+1]-values[i])/(k-knots[i]));
-  const slope=i=>i===0?sec[0]:i===n-1?sec[n-2]:
+  const slope=i=>i===0?(flatStart?0:sec[0]):i===n-1?sec[n-2]:
     sec[i-1]*sec[i]<=0?0:2*sec[i-1]*sec[i]/(sec[i-1]+sec[i]);
   const i=knots.findIndex(k=>k>x)-1,h=knots[i+1]-knots[i],t=(x-knots[i])/h;
   return (2*t*t*t-3*t*t+1)*values[i]+(t*t*t-2*t*t+t)*h*slope(i)
@@ -23,17 +23,20 @@ function layerCurve(x,knots,values){
 }
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
   const a=Math.abs(distance),knots=[0,.5,1,2,3,4];
-  const available=Math.min(1.85,(width/2-3)/size);
+  const available=Math.min(1.85,(width/2-3)/Math.max(1,size));
   const s1=.66+.18*clamp((available-.86)/.50,0,1);
-  const half=s1+.04,s2=s1-.13,s3=s1-.24,s4=s1-.34;
-  const scale=layerCurve(a,knots,[1,half,s1,s2,s3,s4]);
-  const edge1=.5+(available-.5)*.54,edge2=.5+(available-.5)*.78;
-  const offset=layerCurve(a,knots,[0,half/2+.018,edge1-s1/2,edge2-s2/2,available-s3/2,available-s4/2]);
-  const limit=Math.max(0,width/2-size*scale/2-3);
-  const x=Math.sign(distance)*Math.min(size*offset,limit);
-  const opacity=layerCurve(a,[0,.6,1,2,3,4],[1,1,.72,.45,.24,0]);
-  const shade=layerCurve(a,knots,[0,.06,.12,.22,.32,.42]);
-  return {x,scale,opacity,shade,depth:Math.round(10000-a*1000)};
+  const half=s1+.02,s2=s1-.13,s3=s1-.24,s4=s1-.34;
+  const scale=layerCurve(a,knots,[1,half,s1,s2,s3,s4],true);
+  // Interpolate each exposed outer edge, not the center offset. This keeps
+  // the rear silhouettes distinct and the fourth cover concealed behind
+  // the third before recycling it. At half a step both foreground covers
+  // clear each other before their painter order changes.
+  const edge=layerCurve(a,knots,[.5,half+.025,.5+(available-.5)*.57,.5+(available-.5)*.79,available,available]);
+  const x=Math.sign(distance)*Math.max(0,size*(edge-scale/2));
+  // Opaque surfaces prevent rear album artwork showing through front
+  // artwork. Simulate distance with a dark tint, never card transparency.
+  const shade=layerCurve(a,knots,[0,.045,.22,.48,.72,.90],true);
+  return {x,scale,opacity:a<4?1:0,shade,depth:Math.round(10000-a*1000)};
 }
 export function wheelVelocity(samples,now){
   const points=samples.filter(s=>now-s.t<=115);
@@ -48,6 +51,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const selectedRef=useRef(initialIndex),data=useRef(items),focus=useRef(onFocus),activate=useRef(onActivate);
   data.current=items;focus.current=onFocus;activate.current=onActivate;
   const pitch=useRef(118),viewportWidth=useRef(0),artSize=useRef(0);
+  const dragFrame=useRef(0),dragGoal=useRef(null);
   const dragPitch=()=>Math.max(1,artSize.current*1.12);
   const key=items.map(t=>t.uri).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
@@ -55,7 +59,29 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   const indexAt=p=>wrap(Math.round(p),data.current.length);
   const slotAt=p=>wrap(Math.round(p),period(data.current.length));
   const destination=slot=>position.current+circularDistance(slot,position.current,period(data.current.length));
-  function stop(){cancelAnimationFrame(frame.current);frame.current=0;clearTimeout(timer.current)}
+  function stop(){
+    cancelAnimationFrame(frame.current);frame.current=0;
+    cancelAnimationFrame(dragFrame.current);dragFrame.current=0;dragGoal.current=null;
+    clearTimeout(timer.current);
+  }
+  function queuePaint(goal){
+    dragGoal.current=goal;
+    if(dragFrame.current)return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){paint(goal);return}
+    let last=performance.now();
+    function tick(now){
+      const dt=Math.max(1,Math.min(48,now-last));last=now;
+      const target=dragGoal.current;
+      if(target===null){dragFrame.current=0;return}
+      const remaining=target-position.current;
+      if(data.current.length<=1||Math.abs(remaining)<.002){
+        paint(target);dragFrame.current=0;return;
+      }
+      paint(position.current+remaining*(1-Math.exp(-dt/48)));
+      dragFrame.current=requestAnimationFrame(tick);
+    }
+    dragFrame.current=requestAnimationFrame(tick);
+  }
   function paint(value){
     const count=data.current.length;
     if(!count)return;
@@ -106,10 +132,10 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     }
     frame.current=requestAnimationFrame(tick);
   }
-  function coast(v){
+  function coast(v,target=dragGoal.current??position.current){
     // One controlled glide rather than a fast exponential fling followed
     // by a second independent snap animation.
-    const p=position.current;
+    const p=target;
     if(data.current.length<=1||window.matchMedia('(prefers-reduced-motion: reduce)').matches){settle(p);return}
     const projected=clamp(v*110/dragPitch(),-.85,.85);
     settle(p+projected,false,v);
@@ -135,10 +161,11 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       if(embedded&&!horizontal&&!e.shiftKey)return;
       const raw=horizontal?e.deltaX:e.deltaY;
       if(!raw)return;
-      e.preventDefault();stop();
+      e.preventDefault();if(frame.current)stop();
+      clearTimeout(timer.current);
       const delta=raw*(e.deltaMode===1?18:e.deltaMode===2?el.clientWidth:1);
-      paint(position.current+delta/dragPitch());
-      timer.current=setTimeout(()=>settle(position.current),180);
+      queuePaint((dragGoal.current??position.current)+delta/dragPitch());
+      timer.current=setTimeout(()=>settle(dragGoal.current??position.current),180);
     };
     // Native touch events keep Android swipes independent of React pointer
     // capture. Only consume horizontal gestures; vertical ones remain native.
@@ -162,7 +189,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       if(g.axis!=='x')return;
       if(e.cancelable)e.preventDefault();
       const now=performance.now();
-      paint(g.origin-dx/dragPitch());
+      queuePaint(g.origin-dx/dragPitch());
       g.last=t.clientX;g.samples.push({x:t.clientX,t:now});
       g.samples=g.samples.filter(s=>now-s.t<=115);
     };
@@ -175,15 +202,15 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       suppress.current=Date.now()+500;
       if(g.axis==='x'){
         const now=performance.now(),dx=t.clientX-g.start;
-        paint(g.origin-dx/dragPitch());
+        const target=g.origin-dx/dragPitch();
         if(t.clientX!==g.last)g.samples.push({x:t.clientX,t:now});
         const v=wheelVelocity(g.samples,now);
         // A deliberate short flick must advance at least one cover even
         // when its displacement is less than half the cover pitch.
         const initial=Math.round(g.origin);
-        if(Math.abs(dx)>=18&&Math.round(position.current+clamp(v*110/dragPitch(),-.85,.85))===initial){
+        if(Math.abs(dx)>=18&&Math.round(target+clamp(v*110/dragPitch(),-.85,.85))===initial){
           settle(initial-Math.sign(dx),false,v);
-        }else coast(v);
+        }else coast(v,target);
       }else if(g.index!==null){
         const to=destination(g.index);
         settle(to,Math.abs(position.current-to)<.025);
@@ -210,7 +237,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     if(e.pointerType==='touch'||e.button!==0||!e.isPrimary)return;
     if(!data.current.length)return;
     stop();
-    gesture.current={id:e.pointerId,type:'pointer',start:e.clientX,last:e.clientX,y:e.clientY,moved:false,samples:[{x:e.clientX,t:performance.now()}]};
+    gesture.current={id:e.pointerId,type:'pointer',start:e.clientX,last:e.clientX,y:e.clientY,origin:position.current,moved:false,samples:[{x:e.clientX,t:performance.now()}]};
   }
   function move(e){
     const g=gesture.current;if(!g||g.type!=='pointer'||g.id!==e.pointerId)return;
@@ -219,7 +246,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     }
     if(!g.moved)return;
     const now=performance.now();
-    paint(position.current+(g.last-e.clientX)/dragPitch());
+    queuePaint(g.origin-(e.clientX-g.start)/dragPitch());
     g.last=e.clientX;g.samples.push({x:e.clientX,t:now});g.samples=g.samples.filter(s=>now-s.t<=115);
   }
   function end(e,cancel=false){
@@ -228,8 +255,8 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     if(!g.moved){if(cancel)settle(position.current);return}
     suppress.current=Date.now()+400;
     const now=performance.now();
-    if(!cancel&&e.clientX!==g.last){paint(position.current+(g.last-e.clientX)/dragPitch());g.samples.push({x:e.clientX,t:now})}
-    if(cancel)settle(position.current);else coast(wheelVelocity(g.samples,now));
+    if(!cancel&&e.clientX!==g.last)g.samples.push({x:e.clientX,t:now});
+    if(cancel)settle(position.current);else coast(wheelVelocity(g.samples,now),g.origin-(e.clientX-g.start)/dragPitch());
   }
   const current=items[wrap(selected,items.length)];
   if(!items.length)return <p className="empty wheel-empty">Nothing to display yet.</p>;
