@@ -1,6 +1,6 @@
 import React,{useId,useLayoutEffect,useRef,useState} from 'react';
 import {Music2} from 'lucide-react';
-// Coverflow uses its own gentler curve; the panorama retains Metro easing.
+// The carousel uses orbital geometry and responsive settling.
 
 // Adapted from Minimal PDF PickerWheel.java: fractional position, distance-
 // based fading, release velocity and a settled selection. Browsing never
@@ -8,35 +8,20 @@ import {Music2} from 'lucide-react';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const wrap=(v,n)=>n?((v%n)+n)%n:0;
 export function circularDistance(index,position,period){return wrap(index-position+period/2,period)-period/2}
-// Shape-preserving cubic interpolation: no sudden changes of speed at
-// the individual artwork positions, and no overshoot of the layer sizes.
-function layerCurve(x,knots,values,flatStart=false){
-  if(x<=knots[0])return values[0];
-  const n=knots.length;
-  if(x>=knots[n-1])return values[n-1];
-  const sec=knots.slice(1).map((k,i)=>(values[i+1]-values[i])/(k-knots[i]));
-  const slope=i=>i===0?(flatStart?0:sec[0]):i===n-1?sec[n-2]:
-    sec[i-1]*sec[i]<=0?0:2*sec[i-1]*sec[i]/(sec[i-1]+sec[i]);
-  const i=knots.findIndex(k=>k>x)-1,h=knots[i+1]-knots[i],t=(x-knots[i])/h;
-  return (2*t*t*t-3*t*t+1)*values[i]+(t*t*t-2*t*t+t)*h*slope(i)
-    +(-2*t*t*t+3*t*t)*values[i+1]+(t*t*t-t*t)*h*slope(i+1);
-}
+// Project the front arc of a virtual horizontal ring. One angular
+// coordinate drives horizontal travel, depth, elevation and tangent turn.
 export function wheelGeometry(distance,pitch,width=Infinity,size=pitch/.86){
-  const a=Math.abs(distance),knots=[0,.5,1,2,3,4];
-  const available=Math.min(1.85,(width/2-3)/Math.max(1,size));
-  const s1=.66+.18*clamp((available-.86)/.50,0,1);
-  const half=s1+.02,s2=s1-.13,s3=s1-.24,s4=s1-.34;
-  const scale=layerCurve(a,knots,[1,half,s1,s2,s3,s4],true);
-  // Interpolate each exposed outer edge, not the center offset. This keeps
-  // the rear silhouettes distinct and the fourth cover concealed behind
-  // the third before recycling it. At half a step both foreground covers
-  // clear each other before their painter order changes.
-  const edge=layerCurve(a,knots,[.5,half+.025,.5+(available-.5)*.57,.5+(available-.5)*.79,available,available]);
-  const x=Math.sign(distance)*Math.max(0,size*(edge-scale/2));
-  // Opaque surfaces prevent rear album artwork showing through front
-  // artwork. Simulate distance with a dark tint, never card transparency.
-  const shade=layerCurve(a,knots,[0,.045,.22,.48,.72,.90],true);
-  return {x,scale,opacity:a<4?1:0,shade,depth:Math.round(10000-a*1000)};
+  const a=Math.abs(distance),angle=Math.atan(distance*1.65);
+  const front=Math.cos(angle),recession=1-front;
+  const radius=Math.max(0,Math.min(size*1.38,width/2-size*.13));
+  const x=radius*Math.sin(angle);
+  const scale=1/(1+1.95*recession);
+  const y=-size*.40*recession;
+  const turn=24*Math.sin(angle);
+  const fade=clamp((4-a)/.8,0,1);
+  const opacity=fade*fade*(3-2*fade);
+  const shade=.66*recession;
+  return {x,y,turn,scale,opacity,shade,depth:Math.round(10000-a*1000)};
 }
 export function wheelVelocity(samples,now){
   const points=samples.filter(s=>now-s.t<=115);
@@ -52,7 +37,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
   data.current=items;focus.current=onFocus;activate.current=onActivate;
   const pitch=useRef(118),viewportWidth=useRef(0),artSize=useRef(0);
   const dragFrame=useRef(0),dragGoal=useRef(null);
-  const dragPitch=()=>Math.max(1,artSize.current*1.12);
+  const dragPitch=()=>Math.max(1,artSize.current*.9);
   const key=items.map(t=>t.uri).join('|');
   const copies=n=>n<=1?1:Math.ceil(9/n);
   const period=n=>n*copies(n);
@@ -74,10 +59,10 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       const target=dragGoal.current;
       if(target===null){dragFrame.current=0;return}
       const remaining=target-position.current;
-      if(data.current.length<=1||Math.abs(remaining)<.002){
+      if(data.current.length<=1||Math.abs(remaining)<.003){
         paint(target);dragFrame.current=0;return;
       }
-      paint(position.current+remaining*(1-Math.exp(-dt/48)));
+      paint(position.current+remaining*(1-Math.exp(-dt/16)));
       dragFrame.current=requestAnimationFrame(tick);
     }
     dragFrame.current=requestAnimationFrame(tick);
@@ -96,8 +81,8 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       node.dataset.centered=i===center?'true':'false';
       node.setAttribute('aria-selected',i===center?'true':'false');
       node.style.visibility=visible?'visible':'hidden';
-      // The same flat translate-and-scale rendering as the vertical wheel.
-      node.style.transform='translate3d('+g.x+'px,0,0) scale('+g.scale+')';
+      // Project the shared arc and turn each cover tangentially to it.
+      node.style.transform='translate3d('+g.x+'px,'+g.y+'px,0) perspective(1200px) scale('+g.scale+') rotateY('+g.turn+'deg)';
       node.style.setProperty('--cover-shade',String(g.shade));
       node.style.opacity=String(g.opacity);
       node.style.zIndex=String(g.depth);
@@ -118,7 +103,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<.001){
       commit(to);if(thenActivate&&data.current[indexAt(to)])activate.current?.(data.current[indexAt(to)]);return;
     }
-    const duration=Math.min(1600,920+Math.abs(to-from)*180);
+    const duration=Math.min(620,260+Math.abs(to-from)*100);
     const slope=clamp((velocity*duration)/(dragPitch()*(to-from)),0,.85);
     let start;
     function tick(now){
@@ -165,7 +150,7 @@ export function MediaWheel({items,label='Browse music',initialIndex=0,onFocus,on
       clearTimeout(timer.current);
       const delta=raw*(e.deltaMode===1?18:e.deltaMode===2?el.clientWidth:1);
       queuePaint((dragGoal.current??position.current)+delta/dragPitch());
-      timer.current=setTimeout(()=>settle(dragGoal.current??position.current),180);
+      timer.current=setTimeout(()=>settle(dragGoal.current??position.current),85);
     };
     // Native touch events keep Android swipes independent of React pointer
     // capture. Only consume horizontal gestures; vertical ones remain native.
