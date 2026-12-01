@@ -1,5 +1,5 @@
 import React,{useRef} from 'react';
-import {Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Heart} from 'lucide-react';
+import {Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Repeat1,Heart,Maximize2} from 'lucide-react';
 
 export function formatTime(ms=0){
   const seconds=Math.max(0,Math.floor((Number(ms)||0)/1000));
@@ -29,16 +29,17 @@ export function MediaRange({label,max,value,disabled,onChange,onCommit,onGesture
     onBlur={e=>{if(gesture.current==='key')commit(e.currentTarget)}}
     onChange={e=>{const n=Number(e.currentTarget.value);onChange(n);if(!gesture.current)onCommit(n)}}/>;
 }
-export function PlaybackDock({track,state,position,setPosition,setDragging,busy,allowed,liked,saving,onLike,send,onStart,canStart=false}){
+export function PlaybackDock({track,state,position,setPosition,setDragging,busy,allowed,liked,saving,onLike,send,onStart,canStart=false,immersive=false,onExpand}){
   const enabled=state.connected&&!busy;
   const duration=track?.duration||0;
   const repeat=state.repeat||'off';
   const button=(Icon,label,action,value,pressed,primary=false)=><ControlButton icon={Icon} label={label} disabled={!enabled} pressed={pressed} primary={primary} onClick={()=>send(action,value)}/>;
-  return <div className="player-dock" role="region" aria-label="Music playback controls" aria-busy={busy}>
+  return <div className={"player-dock"+(immersive?" immersive-dock":"")} role="region" aria-label="Music playback controls" aria-busy={busy}>
     <span className="sr-only" role="status">{busy?'Updating playback controls':''}</span>
     <section className="module playback">
+      {!immersive&&onExpand&&<button className="dock-expand" aria-label="Open now playing" title="Now playing" onClick={onExpand}><Maximize2 size={17}/></button>}
       <div className="seek"><span className="seek-time">{track?formatTime(position):""}</span>
-        <MediaRange label="Playback position" max={duration} value={position} disabled={!state.connected||!duration} onChange={setPosition} onGesture={setDragging} onCommit={async n=>{setPosition(n);if(!await send('seek',n))setPosition(state.position||0)}} onCancel={()=>setPosition(state.position||0)} valueText={formatTime(position)+' of '+formatTime(duration)}/>
+        <MediaRange label="Playback position" max={duration} value={position} disabled={!state.connected||!duration||busy} onChange={setPosition} onGesture={setDragging} onCommit={async n=>{setPosition(n);if(!await send('seek',n))setPosition(state.position||0)}} onCancel={()=>setPosition(state.position||0)} valueText={formatTime(position)+' of '+formatTime(duration)}/>
         <span className="seek-time">{track?formatTime(duration):""}</span>
       </div>
       <div className="transport transport-revamp">
